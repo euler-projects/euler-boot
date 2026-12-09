@@ -12,6 +12,7 @@
     <description>Euler Boot Dependencies</description>
 
     <properties>
+        <maven.deploy.skip>false</maven.deploy.skip>
         <main.basedir>${basedir}/..</main.basedir>
         <euler-framework.version>2.0.0-SNAPSHOT</euler-framework.version>
 
