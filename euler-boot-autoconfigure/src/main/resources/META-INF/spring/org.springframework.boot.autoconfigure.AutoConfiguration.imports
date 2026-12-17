@@ -1,5 +1,6 @@
 org.eulerframework.boot.autoconfigure.EulerAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.web.core.EulerWebSupportAutoConfiguration
+org.eulerframework.boot.autoconfigure.support.security.crypto.EulerSecurityCryptoAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.security.EulerSecurityAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.security.login.EulerSecurityLoginMethodAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.security.servlet.EulerSecurityWebAutoConfiguration
@@ -9,6 +10,5 @@ org.eulerframework.boot.autoconfigure.support.security.oauth2.server.EulerOAuth2
 org.eulerframework.boot.autoconfigure.support.security.oauth2.client.EulerOAuth2ClientAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.data.jpa.EulerDataJpaAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.data.jpa.EulerDataJpaAuditingAutoConfiguration
-org.eulerframework.boot.autoconfigure.support.data.jpa.EulerDataJpaEncryptionAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.data.file.EulerDataFileAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.socket.EulerSocketNettyServerAutoConfiguration
