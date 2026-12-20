@@ -15,10 +15,9 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
+import org.eulerframework.security.crypto.JdbcKeyManageService;
 import org.eulerframework.security.crypto.KeyStatus;
 import org.eulerframework.security.crypto.ManagedKeyRepository;
-import org.eulerframework.security.crypto.PlainDataCipher;
-import org.eulerframework.security.crypto.jdbc.JdbcKeyManageService;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
@@ -27,15 +26,14 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Configuration properties for the {@code euler-security-crypto} data-encryption
- * and key-management stack under prefix {@code euler.security.crypto}.
+ * Configuration properties for the {@code euler-security-crypto} key-management
+ * and data-encryption stack under prefix {@code euler.security.crypto}.
  *
  * <pre>{@code
  * euler:
  *   security:
  *     crypto:
  *       storage: in-memory                    # in-memory (default) | jdbc
- *       primary-alg: A256GCM                  # JWA EncryptionMethod (e.g. A256GCM) or JOSE "none"
  *       cache-ttl: 5s
  *       master-keys:                          # required when storage=jdbc (supports multi-KEK rotation)
  *         m2025:
@@ -50,15 +48,18 @@ import java.util.Map;
  *             passphrase: dev                 # dev-only fallback via SHA-256
  *       jdbc:
  *         table-name: crypto_key
- *       keys:                                 # initial seed DEKs (InMemory init or ManagedKeyRepository insert-if-absent seed)
+ *       keys:                                 # general-purpose keys (InMemory init or ManagedKeyRepository insert-if-absent seed)
  *         dev:
  *           kid: dev
  *           alg: A256GCM
  *           status: ACTIVE
- *           primary: true
  *           key-file: /abs/path
  *           properties:
  *             passphrase: dev
+ *       encryption:                           # default data-encryption policy (InMemory active policy or JDBC insert-if-absent seed)
+ *         enabled: true                       # false (default, plaintext JOSE "none" mode) | true
+ *         alg: A256GCM                        # optional when kid is specified; validated against kid's alg
+ *         kid: dev
  * }</pre>
  */
 @ConfigurationProperties(prefix = EulerSecurityCryptoProperties.PREFIX)
@@ -74,27 +75,18 @@ public class EulerSecurityCryptoProperties {
     private StorageType storage = StorageType.IN_MEMORY;
 
     /**
-     * JOSE / JWA algorithm identifier used for new writes. Defaults to
-     * {@link PlainDataCipher#ALGORITHM} ({@code "none"}, RFC 7515 Unsecured JOSE
-     * {@code PlainObject}) so unconfigured applications start in plaintext mode
-     * without requiring key material or a {@code KeyManageService}. May be set
-     * to a JWA symmetric content encryption algorithm such as {@code "A256GCM"},
-     * {@code "A128GCM"}, or {@code "A256CBC-HS512"}. Matched case-insensitively.
-     */
-    private String primaryAlg = PlainDataCipher.ALGORITHM;
-
-    /**
-     * Guava {@code expireAfterWrite} TTL used by {@link ManagedKeyRepository}.
+     * Guava {@code expireAfterWrite} TTL used by {@link ManagedKeyRepository}
+     * and {@code ManagedDataEncryptionPolicySource}.
      */
     private Duration cacheTtl = ManagedKeyRepository.DEFAULT_CACHE_TTL;
 
     /**
      * Root Master Keys (KEKs) used by {@code JweKeyProtector} to wrap and
-     * unwrap persisted DEKs when {@code storage=jdbc}. Multiple entries allow
+     * unwrap persisted keys when {@code storage=jdbc}. Multiple entries allow
      * zero-downtime KEK rotation (exactly one entry must have
      * {@code primary: true} for new wraps while non-primary {@code ACTIVE}
-     * entries remain eligible to unwrap historical DEKs until {@code POST /rewrap}
-     * migrates them).
+     * entries remain eligible to unwrap historical keys until
+     * {@code POST <base-path>/keys/rewrap} migrates them).
      */
     private final Map<String, MasterKeyDefinition> masterKeys = new LinkedHashMap<>();
 
@@ -104,12 +96,22 @@ public class EulerSecurityCryptoProperties {
     private final Jdbc jdbc = new Jdbc();
 
     /**
-     * Flat map of pre-configured encryption key definitions keyed by an opaque
-     * logical profile-override id. Used to initialize {@code InMemoryKeyRepository}
-     * or perform {@code insert-if-absent} bootstrap seeding through
-     * {@link ManagedKeyRepository}.
+     * Flat map of pre-configured cryptographic key definitions keyed by an
+     * opaque logical profile-override id. Used to initialize
+     * {@code InMemoryKeyRepository} or perform {@code insert-if-absent}
+     * bootstrap seeding through {@link ManagedKeyRepository}.
      */
     private final Map<String, KeyDefinition> keys = new LinkedHashMap<>();
+
+    /**
+     * Default data-encryption policy configuration. Defaults to
+     * {@code enabled = false} (plaintext mode via {@code PlainDataCipher}) so
+     * unconfigured applications start without requiring keys or encryption
+     * tables. When {@code storage=jdbc} and {@code enabled=true}, serves as an
+     * {@code insert-if-absent} bootstrap seed for
+     * {@code JdbcDataEncryptionManageService}.
+     */
+    private final Encryption encryption = new Encryption();
 
     public StorageType getStorage() {
         return storage;
@@ -117,14 +119,6 @@ public class EulerSecurityCryptoProperties {
 
     public void setStorage(StorageType storage) {
         this.storage = storage;
-    }
-
-    public String getPrimaryAlg() {
-        return primaryAlg;
-    }
-
-    public void setPrimaryAlg(String primaryAlg) {
-        this.primaryAlg = primaryAlg;
     }
 
     public Duration getCacheTtl() {
@@ -145,6 +139,10 @@ public class EulerSecurityCryptoProperties {
 
     public Map<String, KeyDefinition> getKeys() {
         return keys;
+    }
+
+    public Encryption getEncryption() {
+        return encryption;
     }
 
     public enum StorageType {
@@ -219,7 +217,6 @@ public class EulerSecurityCryptoProperties {
         private String kid;
         private String alg;
         private KeyStatus status = KeyStatus.ACTIVE;
-        private boolean primary;
         private String keyFile;
         private Map<String, String> properties = Collections.emptyMap();
 
@@ -247,14 +244,6 @@ public class EulerSecurityCryptoProperties {
             this.status = status;
         }
 
-        public boolean isPrimary() {
-            return primary;
-        }
-
-        public void setPrimary(boolean primary) {
-            this.primary = primary;
-        }
-
         public String getKeyFile() {
             return keyFile;
         }
@@ -269,6 +258,37 @@ public class EulerSecurityCryptoProperties {
 
         public void setProperties(Map<String, String> properties) {
             this.properties = properties;
+        }
+    }
+
+    public static class Encryption {
+
+        private boolean enabled = false;
+        private String alg;
+        private String kid;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public String getAlg() {
+            return alg;
+        }
+
+        public void setAlg(String alg) {
+            this.alg = alg;
+        }
+
+        public String getKid() {
+            return kid;
+        }
+
+        public void setKid(String kid) {
+            this.kid = kid;
         }
     }
 }

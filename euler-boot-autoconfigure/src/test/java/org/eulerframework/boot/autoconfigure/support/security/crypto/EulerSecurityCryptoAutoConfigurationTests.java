@@ -25,10 +25,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.MappingMatch;
 import org.eulerframework.boot.autoconfigure.support.security.EulerAuthorizeHttpRequestsCustomizer;
+import org.eulerframework.boot.autoconfigure.support.setting.EulerSettingAutoConfiguration;
 import org.eulerframework.security.crypto.CryptoKey;
 import org.eulerframework.security.crypto.DataCipher;
+import org.eulerframework.security.crypto.DataEncryptionManageService;
+import org.eulerframework.security.crypto.DataEncryptionPolicySource;
 import org.eulerframework.security.crypto.DefaultCryptoKey;
 import org.eulerframework.security.crypto.InMemoryKeyRepository;
+import org.eulerframework.security.crypto.JdbcKeyManageService;
 import org.eulerframework.security.crypto.JweDataCipher;
 import org.eulerframework.security.crypto.KeyEntry;
 import org.eulerframework.security.crypto.KeyManageService;
@@ -36,8 +40,13 @@ import org.eulerframework.security.crypto.KeyProtector;
 import org.eulerframework.security.crypto.KeyRepository;
 import org.eulerframework.security.crypto.KeyStatus;
 import org.eulerframework.security.crypto.ManagedKeyRepository;
-import org.eulerframework.security.crypto.PlainDataCipher;
-import org.eulerframework.security.crypto.jdbc.JdbcKeyManageService;
+import org.eulerframework.security.crypto.setting.SettingDataEncryptionManageService;
+import org.eulerframework.security.crypto.web.CryptoKeyManagementController;
+import org.eulerframework.security.crypto.web.DataEncryptionManagementController;
+import org.eulerframework.setting.InMemorySettingStore;
+import org.eulerframework.setting.JdbcSettingStore;
+import org.eulerframework.setting.SettingService;
+import org.eulerframework.setting.SettingStore;
 import org.junit.Test;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -79,13 +88,15 @@ import static org.junit.Assert.fail;
 public class EulerSecurityCryptoAutoConfigurationTests {
 
     @Test
-    public void defaultsToPlaintextModeWithoutKeyManageServiceWhenUnconfigured() throws ParseException {
+    public void defaultsToPlaintextModeWithoutManagementServicesWhenUnconfigured() throws ParseException {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.register(EulerSecurityCryptoAutoConfiguration.class);
             ctx.refresh();
 
             assertTrue(ctx.getBeansOfType(KeyManageService.class).isEmpty());
+            assertTrue(ctx.getBeansOfType(DataEncryptionManageService.class).isEmpty());
             assertTrue(ctx.getBean(KeyRepository.class) instanceof InMemoryKeyRepository);
+            assertFalse(ctx.getBean(DataEncryptionPolicySource.class).getPolicy().enabled());
 
             DataCipher cipher = ctx.getBean(DataCipher.class);
             String plainJose = cipher.encrypt("default-plaintext");
@@ -95,26 +106,25 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     }
 
     @Test
-    public void wiresInMemoryKeyRepositoryWithStandardJweAndMultipleActiveKeys() throws ParseException {
+    public void wiresDecoupledInMemoryKeyRepositoryAndEncryptionKidPolicy() throws ParseException {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.crypto.primary-alg", JweDataCipher.DEFAULT_ALGORITHM,
                     "euler.security.crypto.keys.old.kid", "k0",
                     "euler.security.crypto.keys.old.alg", JweDataCipher.DEFAULT_ALGORITHM,
                     "euler.security.crypto.keys.old.properties.passphrase", "old-secret",
                     "euler.security.crypto.keys.current.kid", "k1",
                     "euler.security.crypto.keys.current.alg", JweDataCipher.DEFAULT_ALGORITHM,
-                    "euler.security.crypto.keys.current.primary", "true",
-                    "euler.security.crypto.keys.current.properties.passphrase", "new-secret"
+                    "euler.security.crypto.keys.current.properties.passphrase", "new-secret",
+                    "euler.security.crypto.encryption.enabled", "true",
+                    "euler.security.crypto.encryption.kid", "k1"
             )));
             ctx.register(EulerSecurityCryptoAutoConfiguration.class);
             ctx.refresh();
 
             KeyRepository keyRepository = ctx.getBean(KeyRepository.class);
             assertTrue(keyRepository instanceof InMemoryKeyRepository);
-            assertEquals("k1", keyRepository.getPrimaryKey(JweDataCipher.DEFAULT_ALGORITHM).kid());
             assertEquals(KeyStatus.ACTIVE, keyRepository.getKey(JweDataCipher.DEFAULT_ALGORITHM, "k0").status());
-            assertFalse(keyRepository.getKey(JweDataCipher.DEFAULT_ALGORITHM, "k0").primary());
+            assertEquals(KeyStatus.ACTIVE, keyRepository.getKey(JweDataCipher.DEFAULT_ALGORITHM, "k1").status());
 
             DataCipher cipher = ctx.getBean(DataCipher.class);
             String encrypted = cipher.encrypt("hello-jose-jwe");
@@ -124,10 +134,10 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     }
 
     @Test
-    public void supportsJoseNoneAlgorithmWithoutAnyConfiguredKeys() throws ParseException {
+    public void supportsDisabledEncryptionWithoutAnyConfiguredKeys() throws ParseException {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.crypto.primary-alg", PlainDataCipher.ALGORITHM
+                    "euler.security.crypto.encryption.enabled", "false"
             )));
             ctx.register(EulerSecurityCryptoAutoConfiguration.class);
             ctx.refresh();
@@ -140,24 +150,26 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     }
 
     @Test
-    public void bridgesCustomKeyManageServiceViaManagedKeyRepositoryAndSeedsEntries() {
+    public void bridgesCustomKeyManageServiceViaManagedKeyRepositoryAndSeedsEntries() throws ParseException {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.crypto.primary-alg", JweDataCipher.DEFAULT_ALGORITHM,
                     "euler.security.crypto.keys.dev.kid", "seeded-k1",
                     "euler.security.crypto.keys.dev.alg", JweDataCipher.DEFAULT_ALGORITHM,
-                    "euler.security.crypto.keys.dev.primary", "true",
-                    "euler.security.crypto.keys.dev.properties.passphrase", "dev-secret"
+                    "euler.security.crypto.keys.dev.properties.passphrase", "dev-secret",
+                    "euler.security.crypto.encryption.enabled", "true",
+                    "euler.security.crypto.encryption.kid", "seeded-k1"
             )));
             ctx.register(CustomKeyManageServiceConfig.class, EulerSecurityCryptoAutoConfiguration.class);
             ctx.refresh();
 
             KeyRepository keyRepository = ctx.getBean(KeyRepository.class);
             assertTrue(keyRepository instanceof ManagedKeyRepository);
-            assertEquals("seeded-k1", keyRepository.getPrimaryKey(JweDataCipher.DEFAULT_ALGORITHM).kid());
+            assertEquals("seeded-k1", keyRepository.getKey("seeded-k1").kid());
 
             DataCipher cipher = ctx.getBean(DataCipher.class);
-            assertEquals("bridged", cipher.decrypt(cipher.encrypt("bridged")));
+            String ct = cipher.encrypt("bridged");
+            assertEquals("seeded-k1", JWEObject.parse(ct).getHeader().getKeyID());
+            assertEquals("bridged", cipher.decrypt(ct));
         }
     }
 
@@ -165,14 +177,11 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     public void rejectsDuplicateKidAcrossAlgorithmsInConfiguredKeys() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.crypto.primary-alg", JweDataCipher.DEFAULT_ALGORITHM,
                     "euler.security.crypto.keys.aes256.kid", "dup-kid",
                     "euler.security.crypto.keys.aes256.alg", JweDataCipher.DEFAULT_ALGORITHM,
-                    "euler.security.crypto.keys.aes256.primary", "true",
                     "euler.security.crypto.keys.aes256.properties.passphrase", "aes-secret",
                     "euler.security.crypto.keys.aes128.kid", "dup-kid",
                     "euler.security.crypto.keys.aes128.alg", "A128GCM",
-                    "euler.security.crypto.keys.aes128.primary", "true",
                     "euler.security.crypto.keys.aes128.properties.passphrase", "other-secret"
             )));
             ctx.register(EulerSecurityCryptoAutoConfiguration.class);
@@ -181,23 +190,27 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     }
 
     @Test
-    public void wiresMultiKekJweProtectorFromMasterKeysWhenJdbcStorageIsSelected() throws ParseException {
+    public void wiresMultiKekProtectorAndJdbcSettingBackedEncryptionManagementWhenJdbcIsSelected() throws ParseException {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                    "euler.setting.storage", "jdbc",
                     "euler.security.crypto.storage", "jdbc",
-                    "euler.security.crypto.primary-alg", JweDataCipher.DEFAULT_ALGORITHM,
                     "euler.security.crypto.master-keys.old.kid", "master-v1",
                     "euler.security.crypto.master-keys.old.properties.passphrase", "old-kek-secret",
                     "euler.security.crypto.master-keys.current.kid", "master-v2",
                     "euler.security.crypto.master-keys.current.primary", "true",
                     "euler.security.crypto.master-keys.current.properties.passphrase", "new-kek-secret"
             )));
-            ctx.register(MockJdbcInfraConfig.class, EulerSecurityCryptoAutoConfiguration.class);
+            ctx.register(MockJdbcInfraConfig.class, EulerSettingAutoConfiguration.class, EulerSecurityCryptoAutoConfiguration.class);
             ctx.refresh();
 
+            assertTrue(ctx.getBean(SettingStore.class) instanceof JdbcSettingStore);
+            assertNotNull(ctx.getBean(SettingService.class));
             KeyProtector protector = ctx.getBean(KeyProtector.class);
             assertTrue(ctx.getBean(KeyManageService.class) instanceof JdbcKeyManageService);
+            assertTrue(ctx.getBean(DataEncryptionManageService.class) instanceof SettingDataEncryptionManageService);
             assertTrue(ctx.getBean(KeyRepository.class) instanceof ManagedKeyRepository);
+            assertNotNull(ctx.getBean(DataEncryptionPolicySource.class));
             String wrapped = protector.wrap(JweDataCipher.DEFAULT_ALGORITHM, "dek-1", new byte[32]);
             assertEquals("master-v2", JWEObject.parse(wrapped).getHeader().getKeyID());
             assertFalse(protector.needsRewrap(wrapped));
@@ -205,26 +218,84 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     }
 
     @Test
+    public void customUserSettingStoreActivatesSettingServiceAndDataEncryptionManagementWithoutJdbc() throws ParseException {
+        try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
+            ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                    "euler.security.crypto.keys.dev.kid", "custom-store-k1",
+                    "euler.security.crypto.keys.dev.alg", JweDataCipher.DEFAULT_ALGORITHM,
+                    "euler.security.crypto.keys.dev.properties.passphrase", "custom-secret",
+                    "euler.security.crypto.encryption.enabled", "true",
+                    "euler.security.crypto.encryption.kid", "custom-store-k1"
+            )));
+            ctx.register(
+                    CustomSettingStoreConfig.class,
+                    CustomKeyManageServiceConfig.class,
+                    EulerSettingAutoConfiguration.class,
+                    EulerSecurityCryptoAutoConfiguration.class);
+            ctx.refresh();
+
+            assertTrue(ctx.getBean(SettingStore.class) instanceof InMemorySettingStore);
+            assertNotNull(ctx.getBean(SettingService.class));
+            DataEncryptionManageService encryptionManageService = ctx.getBean(DataEncryptionManageService.class);
+            assertTrue(encryptionManageService instanceof SettingDataEncryptionManageService);
+            assertTrue(Boolean.TRUE.equals(encryptionManageService.loadPolicy().getEnabled()));
+            assertEquals("custom-store-k1", encryptionManageService.loadPolicy().getKid());
+
+            DataCipher cipher = ctx.getBean(DataCipher.class);
+            String ct = cipher.encrypt("extensible-store-payload");
+            assertEquals("custom-store-k1", JWEObject.parse(ct).getHeader().getKeyID());
+            assertEquals("extensible-store-payload", cipher.decrypt(ct));
+        }
+    }
+
+    @Test
     public void avoidsCircularDependencyWhenEntityManagerFactoryInstantiatesAttributeConverterEarly() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                    "euler.setting.storage", "jdbc",
                     "euler.security.crypto.storage", "jdbc",
-                    "euler.security.crypto.primary-alg", JweDataCipher.DEFAULT_ALGORITHM,
                     "euler.security.crypto.master-keys.current.kid", "master-v1",
                     "euler.security.crypto.master-keys.current.primary", "true",
                     "euler.security.crypto.master-keys.current.properties.passphrase", "kek-secret"
             )));
-            ctx.register(JpaConverterCycleSimulationConfig.class, EulerSecurityCryptoAutoConfiguration.class);
+            ctx.register(JpaConverterCycleSimulationConfig.class, EulerSettingAutoConfiguration.class, EulerSecurityCryptoAutoConfiguration.class);
             ctx.refresh();
 
             assertNotNull(ctx.getBean(SimulatedEntityManagerFactory.class));
+            assertTrue(ctx.getBean(SettingStore.class) instanceof JdbcSettingStore);
             assertTrue(ctx.getBean(KeyManageService.class) instanceof JdbcKeyManageService);
+            assertTrue(ctx.getBean(DataEncryptionManageService.class) instanceof SettingDataEncryptionManageService);
             assertTrue(ctx.getBean(KeyRepository.class) instanceof ManagedKeyRepository);
+            assertNotNull(ctx.getBean(DataEncryptionPolicySource.class));
             assertTrue(ctx.getBeansOfType(EulerAuthorizeHttpRequestsCustomizer.class).isEmpty());
             EulerSecurityCryptoEndpointProperties endpointProps =
                     ctx.getBean(EulerSecurityCryptoEndpointProperties.class);
             assertEquals("/admin/api/crypto", endpointProps.getBasePath());
             assertEquals(List.of("root", "admin"), endpointProps.getAuthorities());
+        }
+    }
+
+    @Test
+    public void exposesBothKeyAndDataEncryptionControllersInJdbcWebApplication() {
+        try (AnnotationConfigWebApplicationContext ctx = new AnnotationConfigWebApplicationContext()) {
+            ctx.setServletContext(stubServletContext());
+            ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                    "euler.setting.storage", "jdbc",
+                    "euler.security.crypto.storage", "jdbc",
+                    "euler.security.crypto.master-keys.current.kid", "master-v1",
+                    "euler.security.crypto.master-keys.current.primary", "true",
+                    "euler.security.crypto.master-keys.current.properties.passphrase", "kek-secret",
+                    "euler.security.web.endpoint.crypto.enabled", "true"
+            )));
+            ctx.register(
+                    MockJdbcInfraConfig.class,
+                    TestWebSecurityConfig.class,
+                    EulerSettingAutoConfiguration.class,
+                    EulerSecurityCryptoAutoConfiguration.class);
+            ctx.refresh();
+
+            assertNotNull(ctx.getBean(CryptoKeyManagementController.class));
+            assertNotNull(ctx.getBean(DataEncryptionManagementController.class));
         }
     }
 
@@ -235,7 +306,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         ))) {
             AuthorizationFilter authzFilter = extractAuthorizationFilter(ctx.getBean(SecurityFilterChain.class));
 
-            // Anonymous -> denied across root, /keys, and future sibling sub-endpoints
+            // Anonymous -> denied across root, /keys, and /encryption sub-endpoints
             assertAccessDenied(authzFilter, anonymousPrincipal(), "GET", "/admin/api/crypto");
             assertAccessDenied(authzFilter, anonymousPrincipal(), "GET", "/admin/api/crypto/keys");
             assertAccessDenied(authzFilter, anonymousPrincipal(), "GET", "/admin/api/crypto/encryption");
@@ -247,6 +318,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertAccessDenied(authzFilter, regularUser, "PATCH", "/admin/api/crypto/keys/k1");
             assertAccessDenied(authzFilter, regularUser, "POST", "/admin/api/crypto/keys/rewrap");
             assertAccessDenied(authzFilter, regularUser, "PUT", "/admin/api/crypto/encryption");
+            assertAccessDenied(authzFilter, regularUser, "GET", "/admin/api/crypto/encryption/algorithms");
             assertAccessGranted(authzFilter, regularUser, "GET", "/profile");
 
             // 'admin' and 'root' -> granted across entire /admin/api/crypto/** namespace
@@ -256,6 +328,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertAccessGranted(authzFilter, adminUser, "PATCH", "/admin/api/crypto/keys/k1");
             assertAccessGranted(authzFilter, adminUser, "POST", "/admin/api/crypto/keys/rewrap");
             assertAccessGranted(authzFilter, adminUser, "PUT", "/admin/api/crypto/encryption");
+            assertAccessGranted(authzFilter, adminUser, "GET", "/admin/api/crypto/encryption/algorithms");
 
             Authentication rootUser = authenticatedPrincipal("root");
             assertAccessGranted(authzFilter, rootUser, "DELETE", "/admin/api/crypto/keys/k1");
@@ -432,7 +505,6 @@ public class EulerSecurityCryptoAutoConfigurationTests {
 
         @Bean
         public SimulatedEntityManagerFactory entityManagerFactory(BeanFactory beanFactory) {
-            // Mirrors Hibernate's SpringBeanContainer instantiating @Converter beans inside EMF creation
             SimulatedEncryptedConverter converter = beanFactory.getBean(SimulatedEncryptedConverter.class);
             return new SimulatedEntityManagerFactory(converter);
         }
@@ -490,10 +562,14 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         public JdbcOperations jdbcOperations() {
             return new JdbcTemplate(new DriverManagerDataSource());
         }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class CustomSettingStoreConfig {
 
         @Bean
-        public TransactionOperations transactionOperations() {
-            return TransactionOperations.withoutTransaction();
+        public SettingStore customSettingStore() {
+            return new InMemorySettingStore();
         }
     }
 
@@ -517,7 +593,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         }
 
         @Override
-        public CryptoKey generateKey(String alg, String kid, boolean primary) {
+        public CryptoKey generateKey(String alg, String kid) {
             throw new UnsupportedOperationException();
         }
 
@@ -542,14 +618,6 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         public KeyEntry loadKeyEntryByKid(String kid) {
             return this.store.stream()
                     .filter(e -> e.kid().equals(kid))
-                    .findFirst()
-                    .orElse(null);
-        }
-
-        @Override
-        public KeyEntry loadPrimaryKeyEntry(String alg) {
-            return this.store.stream()
-                    .filter(e -> e.alg().equalsIgnoreCase(alg) && e.primary())
                     .findFirst()
                     .orElse(null);
         }

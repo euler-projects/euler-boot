@@ -15,8 +15,10 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
+import org.eulerframework.security.crypto.DataEncryptionManageService;
 import org.eulerframework.security.crypto.KeyManageService;
 import org.eulerframework.security.crypto.web.CryptoKeyManagementController;
+import org.eulerframework.security.crypto.web.DataEncryptionManagementController;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -30,12 +32,12 @@ import org.springframework.web.servlet.DispatcherServlet;
  * Servlet web auto-configuration for the {@code euler.security.web.endpoint.crypto}
  * administrative REST endpoint suite.
  *
- * <p>Individual sub-resource controllers (such as {@link CryptoKeyManagementController}
- * at {@code <base-path>/keys}, and future data-encryption management controllers
- * under {@code <base-path>/...}) declare their own {@code @ConditionalOnBean} and
- * {@code @ConditionalOnMissingBean} guards at the {@code @Bean} method level so
- * each sub-capability can be overridden or activated independently under the
- * shared {@code base-path}.
+ * <p>Individual sub-resource controllers ({@link CryptoKeyManagementController}
+ * at {@code <base-path>/keys} and {@link DataEncryptionManagementController} at
+ * {@code <base-path>/encryption}) declare their own {@code @ConditionalOnBean}
+ * and {@code @ConditionalOnMissingBean} guards at the {@code @Bean} method
+ * level so each sub-capability can be overridden or activated independently
+ * under the shared {@code base-path}.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -51,5 +53,15 @@ class EulerSecurityCryptoWebConfiguration {
             EulerSecurityCryptoEndpointProperties endpointProperties) {
         EulerSecurityCryptoSecurityConfiguration.normalizeBasePath(endpointProperties.getBasePath());
         return new CryptoKeyManagementController(keyManageService);
+    }
+
+    @Bean
+    @ConditionalOnBean(DataEncryptionManageService.class)
+    @ConditionalOnMissingBean(DataEncryptionManagementController.class)
+    DataEncryptionManagementController dataEncryptionManagementController(
+            DataEncryptionManageService dataEncryptionManageService,
+            EulerSecurityCryptoEndpointProperties endpointProperties) {
+        EulerSecurityCryptoSecurityConfiguration.normalizeBasePath(endpointProperties.getBasePath());
+        return new DataEncryptionManagementController(dataEncryptionManageService);
     }
 }
