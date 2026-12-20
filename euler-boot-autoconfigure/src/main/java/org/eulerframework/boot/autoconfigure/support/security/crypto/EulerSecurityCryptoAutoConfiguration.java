@@ -54,9 +54,9 @@ import java.util.stream.Collectors;
  * <p>Out of the box (when {@code euler-security-crypto} is on the classpath and
  * no {@code euler.security.crypto.*} properties are declared), this
  * configuration defaults to plaintext mode ({@code storage=in-memory},
- * {@code primary-alg=none}, {@code endpoint.enabled=false}): neither
- * {@link KeyManageService} nor encryption is activated, while {@link DataCipher}
- * remains injectable via {@link PlainDataCipher}.
+ * {@code primary-alg=none}): neither {@link KeyManageService} nor encryption is
+ * activated, while {@link DataCipher} remains injectable via
+ * {@link PlainDataCipher}.
  *
  * <p>Architectural layout (aligned with {@code EulerOAuth2AuthorizationServerJwkConfiguration}
  * and {@code EulerAuthorizationServerSecurityConfiguration#registeredClientRepository}):
@@ -72,9 +72,13 @@ import java.util.stream.Collectors;
  *   <li>When no {@link KeyManageService} bean is present, an
  *       {@link InMemoryKeyRepository} is initialized directly from
  *       {@code euler.security.crypto.keys}.</li>
- *   <li>When {@code euler.security.crypto.endpoint.enabled=true} and a
- *       {@link KeyManageService} bean is present in a Servlet web application,
- *       exposes {@link CryptoKeyManagementController}.</li>
+ *   <li>When {@code euler.security.web.endpoint.crypto.enabled=true} in a
+ *       Servlet web application, exposes crypto administrative sub-controllers
+ *       under {@code <base-path>/...} (such as {@link CryptoKeyManagementController}
+ *       at {@code <base-path>/keys} when a {@link KeyManageService} bean is
+ *       present) and enforces {@code euler.security.web.endpoint.crypto.authorities}
+ *       (default {@code ["root", "admin"]}) across the entire {@code base-path}
+ *       and {@code base-path/**} namespace.</li>
  * </ul>
  */
 @AutoConfiguration(
@@ -86,11 +90,15 @@ import java.util.stream.Collectors;
         }
 )
 @ConditionalOnClass(DataCipher.class)
-@EnableConfigurationProperties(EulerSecurityCryptoProperties.class)
+@EnableConfigurationProperties({
+        EulerSecurityCryptoProperties.class,
+        EulerSecurityCryptoEndpointProperties.class
+})
 @Import({
         EulerSecurityCryptoJdbcConfiguration.class,
         EulerSecurityCryptoRepositoryConfiguration.class,
-        EulerSecurityCryptoWebConfiguration.class
+        EulerSecurityCryptoWebConfiguration.class,
+        EulerSecurityCryptoSecurityConfiguration.class
 })
 public class EulerSecurityCryptoAutoConfiguration {
 

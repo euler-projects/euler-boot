@@ -146,7 +146,8 @@ public class EulerWebSecurityConfiguration {
             EulerSecurityAuthenticationOneTimePasswordProperties eulerSecurityOneTimePasswordProperties,
             DefaultLoginMethodService loginMethodService,
             ObjectProvider<WebAuthnPresent> wenAuthnPresent,
-            ObjectProvider<OAuth2LoginPresent> oauth2LoginPresent) throws Exception {
+            ObjectProvider<OAuth2LoginPresent> oauth2LoginPresent,
+            ObjectProvider<EulerAuthorizeHttpRequestsCustomizer> authorizeCustomizers) throws Exception {
         Assert.isTrue(eulerSecurityWebProperties.isEnabled(), "euler web properties disabled, can not init defaultSecurityFilterChain");
         this.logger.debug("Create default security filter chain");
 
@@ -201,6 +202,7 @@ public class EulerWebSecurityConfiguration {
                         authorize
                                 .requestMatchers(eulerSecurityWebEndpointProperties.getCsrf().getFetchingUrl()).permitAll();
                     }
+                    authorizeCustomizers.orderedStream().forEach(customizer -> customizer.customize(authorize));
                     authorize.anyRequest().authenticated();
                 })
                 .requestCache(RequestCacheConfigurer::disable)

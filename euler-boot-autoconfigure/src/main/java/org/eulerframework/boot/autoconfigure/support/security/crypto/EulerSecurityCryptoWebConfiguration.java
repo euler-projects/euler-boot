@@ -26,16 +26,30 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.DispatcherServlet;
 
+/**
+ * Servlet web auto-configuration for the {@code euler.security.web.endpoint.crypto}
+ * administrative REST endpoint suite.
+ *
+ * <p>Individual sub-resource controllers (such as {@link CryptoKeyManagementController}
+ * at {@code <base-path>/keys}, and future data-encryption management controllers
+ * under {@code <base-path>/...}) declare their own {@code @ConditionalOnBean} and
+ * {@code @ConditionalOnMissingBean} guards at the {@code @Bean} method level so
+ * each sub-capability can be overridden or activated independently under the
+ * shared {@code base-path}.
+ */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass(DispatcherServlet.class)
-@ConditionalOnBean(KeyManageService.class)
-@ConditionalOnMissingBean(CryptoKeyManagementController.class)
-@ConditionalOnProperty(prefix = EulerSecurityCryptoProperties.PREFIX + ".endpoint", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = EulerSecurityCryptoEndpointProperties.PREFIX, name = "enabled", havingValue = "true")
 class EulerSecurityCryptoWebConfiguration {
 
     @Bean
-    CryptoKeyManagementController cryptoKeyManagementController(KeyManageService keyManageService) {
+    @ConditionalOnBean(KeyManageService.class)
+    @ConditionalOnMissingBean(CryptoKeyManagementController.class)
+    CryptoKeyManagementController cryptoKeyManagementController(
+            KeyManageService keyManageService,
+            EulerSecurityCryptoEndpointProperties endpointProperties) {
+        EulerSecurityCryptoSecurityConfiguration.normalizeBasePath(endpointProperties.getBasePath());
         return new CryptoKeyManagementController(keyManageService);
     }
 }

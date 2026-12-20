@@ -17,6 +17,14 @@ package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
 import com.nimbusds.jose.JWEObject;
 import com.nimbusds.jose.PlainObject;
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.http.HttpServletMapping;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.MappingMatch;
+import org.eulerframework.boot.autoconfigure.support.security.EulerAuthorizeHttpRequestsCustomizer;
 import org.eulerframework.security.crypto.CryptoKey;
 import org.eulerframework.security.crypto.DataCipher;
 import org.eulerframework.security.crypto.DefaultCryptoKey;
@@ -32,6 +40,7 @@ import org.eulerframework.security.crypto.PlainDataCipher;
 import org.eulerframework.security.crypto.jdbc.JdbcKeyManageService;
 import org.junit.Test;
 import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,17 +48,33 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 
+import java.lang.reflect.Proxy;
 import java.text.ParseException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class EulerSecurityCryptoAutoConfigurationTests {
 
@@ -195,6 +220,210 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertNotNull(ctx.getBean(SimulatedEntityManagerFactory.class));
             assertTrue(ctx.getBean(KeyManageService.class) instanceof JdbcKeyManageService);
             assertTrue(ctx.getBean(KeyRepository.class) instanceof ManagedKeyRepository);
+            assertTrue(ctx.getBeansOfType(EulerAuthorizeHttpRequestsCustomizer.class).isEmpty());
+            EulerSecurityCryptoEndpointProperties endpointProps =
+                    ctx.getBean(EulerSecurityCryptoEndpointProperties.class);
+            assertEquals("/admin/api/crypto", endpointProps.getBasePath());
+            assertEquals(List.of("root", "admin"), endpointProps.getAuthorities());
+        }
+    }
+
+    @Test
+    public void enforcesDefaultRootAndAdminAuthoritiesAcrossEntireCryptoAdminNamespace() throws Exception {
+        try (AnnotationConfigWebApplicationContext ctx = createWebContext(Map.of(
+                "euler.security.web.endpoint.crypto.enabled", "true"
+        ))) {
+            AuthorizationFilter authzFilter = extractAuthorizationFilter(ctx.getBean(SecurityFilterChain.class));
+
+            // Anonymous -> denied across root, /keys, and future sibling sub-endpoints
+            assertAccessDenied(authzFilter, anonymousPrincipal(), "GET", "/admin/api/crypto");
+            assertAccessDenied(authzFilter, anonymousPrincipal(), "GET", "/admin/api/crypto/keys");
+            assertAccessDenied(authzFilter, anonymousPrincipal(), "GET", "/admin/api/crypto/encryption");
+
+            // Authenticated ordinary 'user' -> denied across entire /admin/api/crypto/** namespace, allowed elsewhere
+            Authentication regularUser = authenticatedPrincipal("user");
+            assertAccessDenied(authzFilter, regularUser, "GET", "/admin/api/crypto");
+            assertAccessDenied(authzFilter, regularUser, "GET", "/admin/api/crypto/keys");
+            assertAccessDenied(authzFilter, regularUser, "PATCH", "/admin/api/crypto/keys/k1");
+            assertAccessDenied(authzFilter, regularUser, "POST", "/admin/api/crypto/keys/rewrap");
+            assertAccessDenied(authzFilter, regularUser, "PUT", "/admin/api/crypto/encryption");
+            assertAccessGranted(authzFilter, regularUser, "GET", "/profile");
+
+            // 'admin' and 'root' -> granted across entire /admin/api/crypto/** namespace
+            Authentication adminUser = authenticatedPrincipal("admin");
+            assertAccessGranted(authzFilter, adminUser, "GET", "/admin/api/crypto");
+            assertAccessGranted(authzFilter, adminUser, "GET", "/admin/api/crypto/keys");
+            assertAccessGranted(authzFilter, adminUser, "PATCH", "/admin/api/crypto/keys/k1");
+            assertAccessGranted(authzFilter, adminUser, "POST", "/admin/api/crypto/keys/rewrap");
+            assertAccessGranted(authzFilter, adminUser, "PUT", "/admin/api/crypto/encryption");
+
+            Authentication rootUser = authenticatedPrincipal("root");
+            assertAccessGranted(authzFilter, rootUser, "DELETE", "/admin/api/crypto/keys/k1");
+            assertAccessGranted(authzFilter, rootUser, "PATCH", "/admin/api/crypto/encryption");
+        }
+    }
+
+    @Test
+    public void supportsCustomEndpointBasePathAndCustomAuthoritiesWhileRejectingTrailingSlash() throws Exception {
+        try (AnnotationConfigWebApplicationContext ctx = createWebContext(Map.of(
+                "euler.security.web.endpoint.crypto.enabled", "true",
+                "euler.security.web.endpoint.crypto.base-path", "internal/crypto",
+                "euler.security.web.endpoint.crypto.authorities[0]", "crypto_ops"
+        ))) {
+            AuthorizationFilter authzFilter = extractAuthorizationFilter(ctx.getBean(SecurityFilterChain.class));
+
+            Authentication adminUser = authenticatedPrincipal("admin");
+            assertAccessDenied(authzFilter, adminUser, "GET", "/internal/crypto/keys");
+            assertAccessDenied(authzFilter, adminUser, "PUT", "/internal/crypto/encryption");
+
+            Authentication cryptoOpsUser = authenticatedPrincipal("crypto_ops");
+            assertAccessGranted(authzFilter, cryptoOpsUser, "GET", "/internal/crypto/keys");
+            assertAccessGranted(authzFilter, cryptoOpsUser, "POST", "/internal/crypto/keys/rewrap");
+            assertAccessGranted(authzFilter, cryptoOpsUser, "PUT", "/internal/crypto/encryption");
+        }
+
+        try {
+            createWebContext(Map.of(
+                    "euler.security.web.endpoint.crypto.enabled", "true",
+                    "euler.security.web.endpoint.crypto.base-path", "/internal/crypto/"
+            )).close();
+            fail("Expected trailing slash in base-path to fail fast");
+        }
+        catch (Exception expected) {
+            assertTrue(expected.getMessage().contains("must not end with '/'")
+                    || (expected.getCause() != null && expected.getCause().getMessage().contains("must not end with '/'")));
+        }
+    }
+
+    private static AnnotationConfigWebApplicationContext createWebContext(Map<String, Object> properties) {
+        AnnotationConfigWebApplicationContext ctx = new AnnotationConfigWebApplicationContext();
+        ctx.setServletContext(stubServletContext());
+        ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", properties));
+        ctx.register(TestWebSecurityConfig.class, EulerSecurityCryptoAutoConfiguration.class);
+        ctx.refresh();
+        return ctx;
+    }
+
+    private static AuthorizationFilter extractAuthorizationFilter(SecurityFilterChain chain) {
+        for (Filter filter : chain.getFilters()) {
+            if (filter instanceof AuthorizationFilter authorizationFilter) {
+                return authorizationFilter;
+            }
+        }
+        throw new IllegalStateException("AuthorizationFilter not found in SecurityFilterChain");
+    }
+
+    private static Authentication authenticatedPrincipal(String... authorities) {
+        return UsernamePasswordAuthenticationToken.authenticated(
+                "principal", null, AuthorityUtils.createAuthorityList(authorities));
+    }
+
+    private static Authentication anonymousPrincipal() {
+        return new AnonymousAuthenticationToken(
+                "key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS"));
+    }
+
+    private static void assertAccessGranted(AuthorizationFilter filter,
+                                            Authentication auth,
+                                            String method,
+                                            String path) throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        try {
+            AtomicBoolean proceeded = new AtomicBoolean(false);
+            FilterChain chain = (req, res) -> proceeded.set(true);
+            filter.doFilter(stubRequest(method, path), stubResponse(), chain);
+            assertTrue("Expected access granted for " + method + " " + path, proceeded.get());
+        }
+        finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private static void assertAccessDenied(AuthorizationFilter filter,
+                                           Authentication auth,
+                                           String method,
+                                           String path) throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        try {
+            FilterChain chain = (req, res) -> {
+            };
+            filter.doFilter(stubRequest(method, path), stubResponse(), chain);
+            fail("Expected AccessDeniedException for " + method + " " + path);
+        }
+        catch (AccessDeniedException expected) {
+            // expected
+        }
+        finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private static ServletContext stubServletContext() {
+        return (ServletContext) Proxy.newProxyInstance(
+                EulerSecurityCryptoAutoConfigurationTests.class.getClassLoader(),
+                new Class<?>[]{ServletContext.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getContextPath" -> "";
+                    case "getAttributeNames", "getInitParameterNames" -> Collections.emptyEnumeration();
+                    case "getAttribute", "getInitParameter" -> null;
+                    case "getMajorVersion" -> 6;
+                    case "getMinorVersion" -> 0;
+                    default -> null;
+                });
+    }
+
+    private static HttpServletRequest stubRequest(String httpMethod, String path) {
+        Map<String, Object> attributes = new HashMap<>();
+        HttpServletMapping mapping = (HttpServletMapping) Proxy.newProxyInstance(
+                EulerSecurityCryptoAutoConfigurationTests.class.getClassLoader(),
+                new Class<?>[]{HttpServletMapping.class},
+                (p, m, a) -> switch (m.getName()) {
+                    case "getMappingMatch" -> MappingMatch.PATH;
+                    case "getMatchValue", "getPattern", "getServletName" -> "";
+                    default -> null;
+                });
+        return (HttpServletRequest) Proxy.newProxyInstance(
+                EulerSecurityCryptoAutoConfigurationTests.class.getClassLoader(),
+                new Class<?>[]{HttpServletRequest.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getMethod" -> httpMethod;
+                    case "getContextPath" -> "";
+                    case "getServletPath", "getRequestURI" -> path;
+                    case "getPathInfo", "getQueryString" -> null;
+                    case "getHttpServletMapping" -> mapping;
+                    case "getAttribute" -> attributes.get((String) args[0]);
+                    case "setAttribute" -> {
+                        attributes.put((String) args[0], args[1]);
+                        yield null;
+                    }
+                    case "removeAttribute" -> {
+                        attributes.remove((String) args[0]);
+                        yield null;
+                    }
+                    default -> null;
+                });
+    }
+
+    private static HttpServletResponse stubResponse() {
+        return (HttpServletResponse) Proxy.newProxyInstance(
+                EulerSecurityCryptoAutoConfigurationTests.class.getClassLoader(),
+                new Class<?>[]{HttpServletResponse.class},
+                (proxy, method, args) -> null);
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableWebSecurity
+    static class TestWebSecurityConfig {
+
+        @Bean
+        public SecurityFilterChain testSecurityFilterChain(
+                HttpSecurity http,
+                ObjectProvider<EulerAuthorizeHttpRequestsCustomizer> authorizeCustomizers) throws Exception {
+            http.authorizeHttpRequests(authorize -> {
+                authorizeCustomizers.orderedStream().forEach(c -> c.customize(authorize));
+                authorize.anyRequest().authenticated();
+            });
+            return http.build();
         }
     }
 

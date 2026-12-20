@@ -15,6 +15,7 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.oauth2.resource;
 
+import org.eulerframework.boot.autoconfigure.support.security.EulerAuthorizeHttpRequestsCustomizer;
 import org.eulerframework.boot.autoconfigure.support.security.SecurityFilterChainBeanNames;
 import org.eulerframework.boot.autoconfigure.support.security.util.SecurityFilterUtils;
 import org.eulerframework.security.oauth2.resource.OAuth2NativeTokenAuthenticationManager;
@@ -51,12 +52,16 @@ import static org.springframework.security.config.Customizer.withDefaults;
 class EulerResourceServerSecurityConfiguration {
     static void applyCommonConfiguration(
             HttpSecurity http,
-            EulerResourceServerProperties eulerResourceServerProperties) throws Exception {
+            EulerResourceServerProperties eulerResourceServerProperties,
+            ObjectProvider<EulerAuthorizeHttpRequestsCustomizer> authorizeCustomizers) throws Exception {
         String[] urlPatterns = eulerResourceServerProperties.getUrlPatterns();
         String[] ignoredUrlPatterns = eulerResourceServerProperties.getIgnoredUrlPatterns();
         SecurityFilterUtils.configSecurityMatcher(http, urlPatterns, ignoredUrlPatterns);
 
-        http.authorizeHttpRequests((requests) -> requests.anyRequest().authenticated());
+        http.authorizeHttpRequests(requests -> {
+            authorizeCustomizers.orderedStream().forEach(customizer -> customizer.customize(requests));
+            requests.anyRequest().authenticated();
+        });
 
         DefaultBearerTokenResolver bearerTokenResolver = new DefaultBearerTokenResolver();
         bearerTokenResolver.setAllowUriQueryParameter(true);
@@ -176,8 +181,10 @@ class EulerResourceServerSecurityConfiguration {
         SecurityFilterChain resourceServerSecurityFilterChain(
                 HttpSecurity http,
                 ObjectProvider<CsrfTokenRepository> csrfTokenRepositories,
+                ObjectProvider<EulerAuthorizeHttpRequestsCustomizer> authorizeCustomizers,
                 EulerResourceServerProperties eulerResourceServerProperties) throws Exception {
-            EulerResourceServerSecurityConfiguration.applyCommonConfiguration(http, eulerResourceServerProperties);
+            EulerResourceServerSecurityConfiguration.applyCommonConfiguration(
+                    http, eulerResourceServerProperties, authorizeCustomizers);
             EulerResourceServerSecurityConfiguration.applySessionAwareness(http, eulerResourceServerProperties);
             EulerResourceServerSecurityConfiguration.applyCsrf(http, csrfTokenRepositories.getIfAvailable(),
                     eulerResourceServerProperties.isSessionAware());
@@ -197,8 +204,10 @@ class EulerResourceServerSecurityConfiguration {
         SecurityFilterChain resourceServerSecurityFilterChain(
                 HttpSecurity http,
                 ObjectProvider<CsrfTokenRepository> csrfTokenRepositories,
+                ObjectProvider<EulerAuthorizeHttpRequestsCustomizer> authorizeCustomizers,
                 EulerResourceServerProperties eulerResourceServerProperties) throws Exception {
-            EulerResourceServerSecurityConfiguration.applyCommonConfiguration(http, eulerResourceServerProperties);
+            EulerResourceServerSecurityConfiguration.applyCommonConfiguration(
+                    http, eulerResourceServerProperties, authorizeCustomizers);
             EulerResourceServerSecurityConfiguration.applySessionAwareness(http, eulerResourceServerProperties);
             EulerResourceServerSecurityConfiguration.applyCsrf(http, csrfTokenRepositories.getIfAvailable(),
                     eulerResourceServerProperties.isSessionAware());
@@ -218,8 +227,10 @@ class EulerResourceServerSecurityConfiguration {
         SecurityFilterChain resourceServerSecurityFilterChain(
                 HttpSecurity http,
                 ObjectProvider<CsrfTokenRepository> csrfTokenRepositories,
+                ObjectProvider<EulerAuthorizeHttpRequestsCustomizer> authorizeCustomizers,
                 EulerResourceServerProperties eulerResourceServerProperties) throws Exception {
-            EulerResourceServerSecurityConfiguration.applyCommonConfiguration(http, eulerResourceServerProperties);
+            EulerResourceServerSecurityConfiguration.applyCommonConfiguration(
+                    http, eulerResourceServerProperties, authorizeCustomizers);
             EulerResourceServerSecurityConfiguration.applySessionAwareness(http, eulerResourceServerProperties);
             EulerResourceServerSecurityConfiguration.applyCsrf(http, csrfTokenRepositories.getIfAvailable(),
                     eulerResourceServerProperties.isSessionAware());
@@ -272,8 +283,10 @@ class EulerResourceServerSecurityConfiguration {
                 HttpSecurity http,
                 OAuth2AuthorizationService authorizationService,
                 ObjectProvider<CsrfTokenRepository> csrfTokenRepositories,
+                ObjectProvider<EulerAuthorizeHttpRequestsCustomizer> authorizeCustomizers,
                 EulerResourceServerProperties eulerResourceServerProperties) throws Exception {
-            EulerResourceServerSecurityConfiguration.applyCommonConfiguration(http, eulerResourceServerProperties);
+            EulerResourceServerSecurityConfiguration.applyCommonConfiguration(
+                    http, eulerResourceServerProperties, authorizeCustomizers);
             EulerResourceServerSecurityConfiguration.applySessionAwareness(http, eulerResourceServerProperties);
             EulerResourceServerSecurityConfiguration.applyCsrf(http, csrfTokenRepositories.getIfAvailable(),
                     eulerResourceServerProperties.isSessionAware());

@@ -19,7 +19,6 @@ import org.eulerframework.security.crypto.KeyStatus;
 import org.eulerframework.security.crypto.ManagedKeyRepository;
 import org.eulerframework.security.crypto.PlainDataCipher;
 import org.eulerframework.security.crypto.jdbc.JdbcKeyManageService;
-import org.eulerframework.security.crypto.web.CryptoKeyManagementController;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
@@ -51,9 +50,6 @@ import java.util.Map;
  *             passphrase: dev                 # dev-only fallback via SHA-256
  *       jdbc:
  *         table-name: crypto_key
- *       endpoint:
- *         enabled: false
- *         base-path: /admin/api/crypto/keys
  *       keys:                                 # initial seed DEKs (InMemory init or ManagedKeyRepository insert-if-absent seed)
  *         dev:
  *           kid: dev
@@ -108,11 +104,6 @@ public class EulerSecurityCryptoProperties {
     private final Jdbc jdbc = new Jdbc();
 
     /**
-     * Administrative REST endpoint settings.
-     */
-    private final Endpoint endpoint = new Endpoint();
-
-    /**
      * Flat map of pre-configured encryption key definitions keyed by an opaque
      * logical profile-override id. Used to initialize {@code InMemoryKeyRepository}
      * or perform {@code insert-if-absent} bootstrap seeding through
@@ -150,10 +141,6 @@ public class EulerSecurityCryptoProperties {
 
     public Jdbc getJdbc() {
         return jdbc;
-    }
-
-    public Endpoint getEndpoint() {
-        return endpoint;
     }
 
     public Map<String, KeyDefinition> getKeys() {
@@ -224,28 +211,6 @@ public class EulerSecurityCryptoProperties {
 
         public void setTableName(String tableName) {
             this.tableName = tableName;
-        }
-    }
-
-    public static class Endpoint {
-
-        private boolean enabled = false;
-        private String basePath = CryptoKeyManagementController.DEFAULT_BASE_PATH;
-
-        public boolean isEnabled() {
-            return enabled;
-        }
-
-        public void setEnabled(boolean enabled) {
-            this.enabled = enabled;
-        }
-
-        public String getBasePath() {
-            return basePath;
-        }
-
-        public void setBasePath(String basePath) {
-            this.basePath = basePath;
         }
     }
 
