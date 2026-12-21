@@ -29,9 +29,17 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 @AutoConfiguration(
         after = UserDetailsServiceAutoConfiguration.class,
         before = OAuth2AuthorizationServerJwtAutoConfiguration.class,
-        afterName = "org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration")
+        afterName = {
+                "org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration",
+                "org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration",
+                "org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration",
+                "org.eulerframework.boot.autoconfigure.support.security.crypto.EulerSecurityCryptoAutoConfiguration"
+        })
 @ConditionalOnClass({OAuth2Authorization.class, JWKSource.class, ManagedJwkSource.class})
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@Import({EulerOAuth2AuthorizationServerJwkConfiguration.class})
+@Import({
+        EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class,
+        EulerOAuth2AuthorizationServerJwkConfiguration.class
+})
 public class EulerOAuth2AuthorizationServerJwtAutoConfiguration {
 }

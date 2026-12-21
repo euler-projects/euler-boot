@@ -94,6 +94,7 @@ import java.util.Map;
         EulerSecurityCryptoEndpointProperties.class
 })
 @Import({
+        EulerSecurityCryptoProtectorConfiguration.class,
         EulerSecurityCryptoJdbcConfiguration.class,
         EulerSecurityCryptoSettingConfiguration.class,
         EulerSecurityCryptoRepositoryConfiguration.class,

@@ -43,8 +43,30 @@ import java.util.Map;
  * surface flat and discoverable; the property path {@code
  * euler.security.oauth2.authorizationserver.jwk.*} is preserved for end users.
  */
-@ConfigurationProperties(prefix = "euler.security.oauth2.authorizationserver.jwk")
+@ConfigurationProperties(prefix = EulerAuthorizationServerJwkProperties.PREFIX)
 public class EulerAuthorizationServerJwkProperties {
+
+    public static final String PREFIX = "euler.security.oauth2.authorizationserver.jwk";
+
+    /**
+     * Backing storage mode for OAuth2 authorization server JWKs.
+     */
+    public enum StorageType {
+        /** Process-local in-memory repository (default). */
+        IN_MEMORY,
+        /** Relational database persistence via {@code JdbcJwkManageService}. */
+        JDBC
+    }
+
+    /**
+     * Backing storage strategy. Defaults to {@link StorageType#IN_MEMORY}.
+     */
+    private StorageType storage = StorageType.IN_MEMORY;
+
+    /**
+     * JDBC persistence settings used when {@code storage=jdbc}.
+     */
+    private final Jdbc jdbc = new Jdbc();
 
     /**
      * Pre-configured keys keyed by an opaque logical id. Iteration preserves
@@ -64,12 +86,48 @@ public class EulerAuthorizationServerJwkProperties {
      */
     private Map<String, KeyDefinition> keys = new LinkedHashMap<>();
 
+    public StorageType getStorage() {
+        return this.storage;
+    }
+
+    public void setStorage(StorageType storage) {
+        Assert.notNull(storage, "'storage' must not be null");
+        this.storage = storage;
+    }
+
+    public Jdbc getJdbc() {
+        return this.jdbc;
+    }
+
     public Map<String, KeyDefinition> getKeys() {
         return keys;
     }
 
     public void setKeys(Map<String, KeyDefinition> keys) {
         this.keys = keys;
+    }
+
+    /**
+     * JDBC table configuration for the OAuth2 authorization server JWK store.
+     */
+    public static class Jdbc {
+
+        public static final String DEFAULT_TABLE_NAME = "oauth2_jwk";
+
+        /**
+         * Table name used by the OAuth2 {@code JdbcJwkManageService}; defaults to
+         * {@code oauth2_jwk}.
+         */
+        private String tableName = DEFAULT_TABLE_NAME;
+
+        public String getTableName() {
+            return this.tableName;
+        }
+
+        public void setTableName(String tableName) {
+            Assert.hasText(tableName, "'table-name' must not be blank");
+            this.tableName = tableName;
+        }
     }
 
     /**

@@ -218,6 +218,24 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     }
 
     @Test
+    public void wiresKeyProtectorWhenMasterKeysAreConfiguredEvenWithoutJdbcStorage() throws ParseException {
+        try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
+            ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                    "euler.security.crypto.master-keys.current.kid", "master-standalone",
+                    "euler.security.crypto.master-keys.current.primary", "true",
+                    "euler.security.crypto.master-keys.current.properties.passphrase", "standalone-kek-secret"
+            )));
+            ctx.register(EulerSecurityCryptoAutoConfiguration.class);
+            ctx.refresh();
+
+            KeyProtector protector = ctx.getBean(KeyProtector.class);
+            String wrapped = protector.wrap(JweDataCipher.DEFAULT_ALGORITHM, "dek-1", new byte[32]);
+            assertEquals("master-standalone", JWEObject.parse(wrapped).getHeader().getKeyID());
+            assertTrue(ctx.getBeansOfType(KeyManageService.class).isEmpty());
+        }
+    }
+
+    @Test
     public void customUserSettingStoreActivatesSettingServiceAndDataEncryptionManagementWithoutJdbc() throws ParseException {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
