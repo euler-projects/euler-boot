@@ -16,8 +16,13 @@
 package org.eulerframework.boot.autoconfigure.support.security.oauth2.server;
 
 import org.eulerframework.boot.autoconfigure.support.security.crypto.EulerSecurityCryptoAutoConfiguration;
-import org.eulerframework.security.jwk.JdbcJwkManageService;
+import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsAutoConfiguration;
+import org.eulerframework.security.jwk.InMemoryJwkRepository;
 import org.eulerframework.security.jwk.JwkManageService;
+import org.eulerframework.security.jwk.JwkRepository;
+import org.eulerframework.security.jwk.ManagedJwkRepository;
+import org.eulerframework.security.jwk.source.ManagedJwkSource;
+import org.eulerframework.security.kms.JdbcJwkManageService;
 import org.junit.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -32,39 +37,54 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 public class EulerOAuth2AuthorizationServerJwkJdbcConfigurationTests {
 
     @Test
-    public void doesNotWireJwkManageServiceByDefault() {
+    public void doesNotWireJwkManageServiceOrManagedJwkSourceWhenUnconfigured() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.register(RecordingJdbcConfig.class,
-                    EulerSecurityCryptoAutoConfiguration.class,
-                    EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class);
+                    EulerSecurityKmsAutoConfiguration.class,
+                    EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class,
+                    EulerOAuth2AuthorizationServerJwkConfiguration.class);
             ctx.refresh();
 
             assertTrue(ctx.getBeansOfType(JwkManageService.class).isEmpty());
+            assertTrue(ctx.getBeansOfType(ManagedJwkSource.class).isEmpty());
         }
     }
 
     @Test
-    public void wiresJdbcJwkManageServiceWithDefaultOauth2JwkTableName() {
+    public void wiresJdbcJwkManageServiceAndManagedJwkSourceWithoutCryptoAutoConfigOrLocalKeys() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.crypto.master-keys.current.kid", "master-v1",
-                    "euler.security.crypto.master-keys.current.primary", "true",
-                    "euler.security.crypto.master-keys.current.properties.passphrase", "kek-secret",
-                    "euler.security.oauth2.authorizationserver.jwk.storage", "jdbc"
+                    "euler.security.kms.master-keys.current.kid", "master-v1",
+                    "euler.security.kms.master-keys.current.primary", "true",
+                    "euler.security.kms.master-keys.current.properties.passphrase", "kek-secret"
             )));
             ctx.register(RecordingJdbcConfig.class,
-                    EulerSecurityCryptoAutoConfiguration.class,
-                    EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class);
+                    EulerSecurityKmsAutoConfiguration.class,
+                    EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class,
+                    EulerOAuth2AuthorizationServerJwkConfiguration.class);
             ctx.refresh();
 
-            JwkManageService manageService = ctx.getBean(JwkManageService.class);
+            JwkManageService manageService = ctx.getBean(
+                    EulerOAuth2AuthorizationServerJwkConfiguration.OAUTH2_JWK_MANAGE_SERVICE_BEAN_NAME,
+                    JwkManageService.class);
             assertTrue(manageService instanceof JdbcJwkManageService);
+
+            JwkRepository repository = ctx.getBean(
+                    EulerOAuth2AuthorizationServerJwkConfiguration.OAUTH2_JWK_REPOSITORY_BEAN_NAME,
+                    JwkRepository.class);
+            assertTrue(repository instanceof ManagedJwkRepository);
+            assertNotNull(ctx.getBean(ManagedJwkSource.class));
+
+            EulerAuthorizationServerJwkProperties props = ctx.getBean(EulerAuthorizationServerJwkProperties.class);
+            assertEquals(ManagedJwkRepository.SeedMode.INSERT_IF_ABSENT, props.getSeedMode());
 
             manageService.getFingerprint();
             List<String> sqls = ctx.getBean("recordedSqls", List.class);
@@ -73,45 +93,80 @@ public class EulerOAuth2AuthorizationServerJwkJdbcConfigurationTests {
     }
 
     @Test
-    public void honorsCustomTableNameOverride() {
+    public void activatesManagedJwkSourceWithCustomOauth2JwkRepositoryAndNoLocalKeysOrKms() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
-            ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.crypto.master-keys.current.kid", "master-v1",
-                    "euler.security.crypto.master-keys.current.primary", "true",
-                    "euler.security.crypto.master-keys.current.properties.passphrase", "kek-secret",
-                    "euler.security.oauth2.authorizationserver.jwk.storage", "jdbc",
-                    "euler.security.oauth2.authorizationserver.jwk.jdbc.table-name", "custom_oauth2_jwk"
-            )));
-            ctx.register(RecordingJdbcConfig.class,
-                    EulerSecurityCryptoAutoConfiguration.class,
-                    EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class);
+            ctx.register(CustomOauth2JwkRepositoryConfig.class,
+                    EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class,
+                    EulerOAuth2AuthorizationServerJwkConfiguration.class);
             ctx.refresh();
 
-            JwkManageService manageService = ctx.getBean(JwkManageService.class);
-            manageService.getFingerprint();
-            List<String> sqls = ctx.getBean("recordedSqls", List.class);
-            assertTrue(sqls.stream().anyMatch(sql -> sql.contains("FROM custom_oauth2_jwk")));
+            assertTrue(ctx.getBeansOfType(JwkManageService.class).isEmpty());
+            assertNotNull(ctx.getBean(ManagedJwkSource.class));
         }
     }
 
     @Test
-    public void failsFastWhenJdbcStorageEnabledWithoutKeyProtector() {
+    public void isolatesCryptoKeyAndOauth2JwkManageServicesInSameContext() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.oauth2.authorizationserver.jwk.storage", "jdbc"
+                    "euler.security.kms.master-keys.current.kid", "master-v1",
+                    "euler.security.kms.master-keys.current.primary", "true",
+                    "euler.security.kms.master-keys.current.properties.passphrase", "kek-secret"
             )));
             ctx.register(RecordingJdbcConfig.class,
+                    EulerSecurityKmsAutoConfiguration.class,
                     EulerSecurityCryptoAutoConfiguration.class,
+                    EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class,
+                    EulerOAuth2AuthorizationServerJwkConfiguration.class);
+            ctx.refresh();
+
+            JwkManageService cryptoService = ctx.getBean(
+                    EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME,
+                    JwkManageService.class);
+            JwkManageService oauth2Service = ctx.getBean(
+                    EulerOAuth2AuthorizationServerJwkConfiguration.OAUTH2_JWK_MANAGE_SERVICE_BEAN_NAME,
+                    JwkManageService.class);
+
+            assertNotSame(cryptoService, oauth2Service);
+            assertNotSame(
+                    ctx.getBean(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME, JwkRepository.class),
+                    ctx.getBean(EulerOAuth2AuthorizationServerJwkConfiguration.OAUTH2_JWK_REPOSITORY_BEAN_NAME, JwkRepository.class));
+
+            List<String> sqls = ctx.getBean("recordedSqls", List.class);
+            sqls.clear();
+            cryptoService.getFingerprint();
+            assertTrue(sqls.stream().anyMatch(sql -> sql.contains("FROM crypto_key")));
+
+            sqls.clear();
+            oauth2Service.getFingerprint();
+            assertTrue(sqls.stream().anyMatch(sql -> sql.contains("FROM oauth2_jwk")));
+        }
+    }
+
+    @Test
+    public void honorsCustomTableNameAndSeedModeOverrides() {
+        try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
+            ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                    "euler.security.kms.master-keys.current.kid", "master-v1",
+                    "euler.security.kms.master-keys.current.primary", "true",
+                    "euler.security.kms.master-keys.current.properties.passphrase", "kek-secret",
+                    "euler.security.oauth2.authorizationserver.jwk.jdbc.table-name", "custom_oauth2_jwk",
+                    "euler.security.oauth2.authorizationserver.jwk.seed-mode", "upsert"
+            )));
+            ctx.register(RecordingJdbcConfig.class,
+                    EulerSecurityKmsAutoConfiguration.class,
                     EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class);
             ctx.refresh();
-            fail("Expected startup failure when KeyProtector is missing");
-        }
-        catch (Exception ex) {
-            Throwable root = ex;
-            while (root.getCause() != null) {
-                root = root.getCause();
-            }
-            assertTrue(root.getMessage().contains("KeyProtector"));
+
+            EulerAuthorizationServerJwkProperties props = ctx.getBean(EulerAuthorizationServerJwkProperties.class);
+            assertEquals(ManagedJwkRepository.SeedMode.UPSERT, props.getSeedMode());
+
+            JwkManageService manageService = ctx.getBean(
+                    EulerOAuth2AuthorizationServerJwkConfiguration.OAUTH2_JWK_MANAGE_SERVICE_BEAN_NAME,
+                    JwkManageService.class);
+            manageService.getFingerprint();
+            List<String> sqls = ctx.getBean("recordedSqls", List.class);
+            assertTrue(sqls.stream().anyMatch(sql -> sql.contains("FROM custom_oauth2_jwk")));
         }
     }
 
@@ -132,6 +187,15 @@ public class EulerOAuth2AuthorizationServerJwkJdbcConfigurationTests {
                     return List.of();
                 }
             };
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class CustomOauth2JwkRepositoryConfig {
+
+        @Bean(name = EulerOAuth2AuthorizationServerJwkConfiguration.OAUTH2_JWK_REPOSITORY_BEAN_NAME)
+        public JwkRepository oauth2JwkRepository() {
+            return new InMemoryJwkRepository(List.of());
         }
     }
 }

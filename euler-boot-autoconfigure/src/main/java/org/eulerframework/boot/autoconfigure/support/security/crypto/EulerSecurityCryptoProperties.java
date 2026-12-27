@@ -15,10 +15,10 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
-import org.eulerframework.security.crypto.JdbcKeyManageService;
-import org.eulerframework.security.crypto.KeyStatus;
-import org.eulerframework.security.crypto.ManagedKeyRepository;
+import org.eulerframework.security.jwk.JwkStatus;
+import org.eulerframework.security.jwk.ManagedJwkRepository;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.Assert;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -26,40 +26,41 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Configuration properties for the {@code euler-security-crypto} key-management
- * and data-encryption stack under prefix {@code euler.security.crypto}.
+ * Configuration properties for the {@code euler-security-crypto} data-encryption
+ * domain under prefix {@code euler.security.crypto}, separated into two
+ * orthogonal concerns:
+ * <ul>
+ *   <li>{@link #getEncryption() encryption}: active data-encryption policy
+ *       ({@code enabled}, {@code alg}, {@code kid}).</li>
+ *   <li>{@link #getJwk() jwk}: keystore configuration symmetric with
+ *       {@code euler.security.oauth2.authorizationserver.jwk} ({@code keys},
+ *       {@code jdbc.table-name}, {@code cache-ttl}).</li>
+ * </ul>
+ *
+ * <p>Shared KEK envelope protection for local JDBC keystores lives under
+ * {@code euler.security.kms.master-keys}.
  *
  * <pre>{@code
  * euler:
  *   security:
  *     crypto:
- *       storage: in-memory                    # in-memory (default) | jdbc
- *       cache-ttl: 5s
- *       master-keys:                          # required when storage=jdbc (supports multi-KEK rotation)
- *         m2025:
- *           kid: master-2025
- *           primary: false
- *           key-file: /app/crypto/master-2025.key
- *         m2026:
- *           kid: master-2026
- *           primary: true
- *           key-file: /app/crypto/master-2026.key
- *           properties:
- *             passphrase: dev                 # dev-only fallback via SHA-256
- *       jdbc:
- *         table-name: crypto_key
- *       keys:                                 # general-purpose keys (InMemory init or ManagedKeyRepository insert-if-absent seed)
- *         dev:
- *           kid: dev
- *           alg: A256GCM
- *           status: ACTIVE
- *           key-file: /abs/path
- *           properties:
- *             passphrase: dev
- *       encryption:                           # default data-encryption policy (InMemory active policy or JDBC insert-if-absent seed)
+ *       encryption:                           # default data-encryption policy (InMemory active policy or managed insert-if-absent seed)
  *         enabled: true                       # false (default, plaintext JOSE "none" mode) | true
  *         alg: A256GCM                        # optional when kid is specified; validated against kid's alg
  *         kid: dev
+ *       jwk:
+ *         cache-ttl: 5s                       # optional override; inherits euler.security.kms.cache-ttl
+ *         seed-mode: insert-if-absent         # insert-if-absent (default) | upsert
+ *         jdbc:
+ *           table-name: crypto_key
+ *         keys:                               # local keys (InMemory init or ManagedJwkRepository bootstrap seed)
+ *           dev:
+ *             kid: dev
+ *             alg: A256GCM
+ *             status: ACTIVE
+ *             key-file: file:///app/crypto/dev.key
+ *             properties:
+ *               passphrase: dev
  * }</pre>
  */
 @ConfigurationProperties(prefix = EulerSecurityCryptoProperties.PREFIX)
@@ -68,146 +69,100 @@ public class EulerSecurityCryptoProperties {
     public static final String PREFIX = "euler.security.crypto";
 
     /**
-     * Default backing store when no custom {@code KeyManageService} bean is
-     * declared: {@link StorageType#IN_MEMORY} (default) or
-     * {@link StorageType#JDBC}.
-     */
-    private StorageType storage = StorageType.IN_MEMORY;
-
-    /**
-     * Guava {@code expireAfterWrite} TTL used by {@link ManagedKeyRepository}
-     * and {@code ManagedDataEncryptionPolicySource}.
-     */
-    private Duration cacheTtl = ManagedKeyRepository.DEFAULT_CACHE_TTL;
-
-    /**
-     * Root Master Keys (KEKs) used by {@code JweKeyProtector} to wrap and
-     * unwrap persisted keys when {@code storage=jdbc}. Multiple entries allow
-     * zero-downtime KEK rotation (exactly one entry must have
-     * {@code primary: true} for new wraps while non-primary {@code ACTIVE}
-     * entries remain eligible to unwrap historical keys until
-     * {@code POST <base-path>/keys/rewrap} migrates them).
-     */
-    private final Map<String, MasterKeyDefinition> masterKeys = new LinkedHashMap<>();
-
-    /**
-     * JDBC store settings used when {@code storage=jdbc}.
-     */
-    private final Jdbc jdbc = new Jdbc();
-
-    /**
-     * Flat map of pre-configured cryptographic key definitions keyed by an
-     * opaque logical profile-override id. Used to initialize
-     * {@code InMemoryKeyRepository} or perform {@code insert-if-absent}
-     * bootstrap seeding through {@link ManagedKeyRepository}.
-     */
-    private final Map<String, KeyDefinition> keys = new LinkedHashMap<>();
-
-    /**
      * Default data-encryption policy configuration. Defaults to
      * {@code enabled = false} (plaintext mode via {@code PlainDataCipher}) so
      * unconfigured applications start without requiring keys or encryption
-     * tables. When {@code storage=jdbc} and {@code enabled=true}, serves as an
-     * {@code insert-if-absent} bootstrap seed for
-     * {@code JdbcDataEncryptionManageService}.
+     * tables. When a {@code DataEncryptionManageService} bean is active and
+     * {@code enabled = true}, serves as an {@code insert-if-absent} bootstrap
+     * seed.
      */
     private final Encryption encryption = new Encryption();
 
-    public StorageType getStorage() {
-        return storage;
-    }
-
-    public void setStorage(StorageType storage) {
-        this.storage = storage;
-    }
-
-    public Duration getCacheTtl() {
-        return cacheTtl;
-    }
-
-    public void setCacheTtl(Duration cacheTtl) {
-        this.cacheTtl = cacheTtl;
-    }
-
-    public Map<String, MasterKeyDefinition> getMasterKeys() {
-        return masterKeys;
-    }
-
-    public Jdbc getJdbc() {
-        return jdbc;
-    }
-
-    public Map<String, KeyDefinition> getKeys() {
-        return keys;
-    }
+    /**
+     * Data-encryption keystore configuration ({@code keys}, {@code jdbc},
+     * {@code cache-ttl}), symmetric with
+     * {@code euler.security.oauth2.authorizationserver.jwk}.
+     */
+    private final Jwk jwk = new Jwk();
 
     public Encryption getEncryption() {
         return encryption;
     }
 
-    public enum StorageType {
-        IN_MEMORY,
-        JDBC
+    public Jwk getJwk() {
+        return jwk;
     }
 
-    public static class MasterKeyDefinition {
+    public static class Jwk {
 
-        private String kid;
-        private KeyStatus status = KeyStatus.ACTIVE;
-        private boolean primary;
-        private String keyFile;
-        private Map<String, String> properties = Collections.emptyMap();
+        /**
+         * Optional Guava {@code expireAfterWrite} TTL override for the crypto
+         * {@code ManagedJwkRepository} and
+         * {@code ManagedDataEncryptionPolicySource}. When unset, inherits
+         * {@code euler.security.kms.cache-ttl} (default 5s).
+         */
+        private Duration cacheTtl;
 
-        public String getKid() {
-            return kid;
+        /**
+         * Strategy applied when bootstrapping {@link #keys} into a backing
+         * {@code JwkManageService} at startup. Defaults to
+         * {@link ManagedJwkRepository.SeedMode#INSERT_IF_ABSENT} so runtime
+         * administrative changes (such as rotating or retiring a key) are
+         * preserved across restarts.
+         */
+        private ManagedJwkRepository.SeedMode seedMode = ManagedJwkRepository.SeedMode.INSERT_IF_ABSENT;
+
+        /**
+         * JDBC store settings used when {@code JdbcJwkManageService} is active.
+         */
+        private final Jdbc jdbc = new Jdbc();
+
+        /**
+         * Flat map of pre-configured cryptographic key definitions keyed by an
+         * opaque logical profile-override id. Used to initialize
+         * {@code InMemoryJwkRepository} or perform bootstrap seeding through
+         * {@code ManagedJwkRepository} according to {@link #seedMode}.
+         */
+        private final Map<String, KeyDefinition> keys = new LinkedHashMap<>();
+
+        public Duration getCacheTtl() {
+            return cacheTtl;
         }
 
-        public void setKid(String kid) {
-            this.kid = kid;
+        public void setCacheTtl(Duration cacheTtl) {
+            this.cacheTtl = cacheTtl;
         }
 
-        public KeyStatus getStatus() {
-            return status;
+        public ManagedJwkRepository.SeedMode getSeedMode() {
+            return seedMode;
         }
 
-        public void setStatus(KeyStatus status) {
-            this.status = status;
+        public void setSeedMode(ManagedJwkRepository.SeedMode seedMode) {
+            Assert.notNull(seedMode, "'seed-mode' must not be null");
+            this.seedMode = seedMode;
         }
 
-        public boolean isPrimary() {
-            return primary;
+        public Jdbc getJdbc() {
+            return jdbc;
         }
 
-        public void setPrimary(boolean primary) {
-            this.primary = primary;
-        }
-
-        public String getKeyFile() {
-            return keyFile;
-        }
-
-        public void setKeyFile(String keyFile) {
-            this.keyFile = keyFile;
-        }
-
-        public Map<String, String> getProperties() {
-            return properties;
-        }
-
-        public void setProperties(Map<String, String> properties) {
-            this.properties = properties;
+        public Map<String, KeyDefinition> getKeys() {
+            return keys;
         }
     }
 
     public static class Jdbc {
 
-        private String tableName = JdbcKeyManageService.DEFAULT_TABLE_NAME;
+        public static final String DEFAULT_TABLE_NAME = "crypto_key";
+
+        private String tableName = DEFAULT_TABLE_NAME;
 
         public String getTableName() {
             return tableName;
         }
 
         public void setTableName(String tableName) {
+            Assert.hasText(tableName, "'table-name' must not be blank");
             this.tableName = tableName;
         }
     }
@@ -216,7 +171,7 @@ public class EulerSecurityCryptoProperties {
 
         private String kid;
         private String alg;
-        private KeyStatus status = KeyStatus.ACTIVE;
+        private JwkStatus status = JwkStatus.ACTIVE;
         private String keyFile;
         private Map<String, String> properties = Collections.emptyMap();
 
@@ -236,11 +191,11 @@ public class EulerSecurityCryptoProperties {
             this.alg = alg;
         }
 
-        public KeyStatus getStatus() {
+        public JwkStatus getStatus() {
             return status;
         }
 
-        public void setStatus(KeyStatus status) {
+        public void setStatus(JwkStatus status) {
             this.status = status;
         }
 

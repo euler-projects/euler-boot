@@ -18,6 +18,7 @@ package org.eulerframework.boot.autoconfigure.support.setting;
 import org.eulerframework.setting.DefaultSettingService;
 import org.eulerframework.setting.JdbcSettingStore;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.Assert;
 
 import java.time.Duration;
 
@@ -28,7 +29,6 @@ import java.time.Duration;
  * <pre>{@code
  * euler:
  *   setting:
- *     storage: in-memory      # in-memory (default, inactive unless custom SettingStore bean exists) | jdbc
  *     cache-ttl: 5s
  *     maximum-cache-size: 1024
  *     jdbc:
@@ -41,13 +41,6 @@ public class EulerSettingProperties {
     public static final String PREFIX = "euler.setting";
 
     /**
-     * Built-in backing store mode when no custom {@code SettingStore} bean is
-     * declared: {@link StorageType#IN_MEMORY} (default — keeps persistent
-     * setting management inactive out of the box) or {@link StorageType#JDBC}.
-     */
-    private StorageType storage = StorageType.IN_MEMORY;
-
-    /**
      * Guava {@code expireAfterWrite} TTL used by {@link DefaultSettingService}.
      */
     private Duration cacheTtl = DefaultSettingService.DEFAULT_CACHE_TTL;
@@ -58,17 +51,9 @@ public class EulerSettingProperties {
     private long maximumCacheSize = DefaultSettingService.DEFAULT_MAXIMUM_CACHE_SIZE;
 
     /**
-     * JDBC store settings used when {@code storage=jdbc}.
+     * JDBC store settings used when {@link JdbcSettingStore} is active.
      */
     private final Jdbc jdbc = new Jdbc();
-
-    public StorageType getStorage() {
-        return storage;
-    }
-
-    public void setStorage(StorageType storage) {
-        this.storage = storage;
-    }
 
     public Duration getCacheTtl() {
         return cacheTtl;
@@ -90,11 +75,6 @@ public class EulerSettingProperties {
         return jdbc;
     }
 
-    public enum StorageType {
-        IN_MEMORY,
-        JDBC
-    }
-
     public static class Jdbc {
 
         private String tableName = JdbcSettingStore.DEFAULT_TABLE_NAME;
@@ -104,6 +84,7 @@ public class EulerSettingProperties {
         }
 
         public void setTableName(String tableName) {
+            Assert.hasText(tableName, "'table-name' must not be blank");
             this.tableName = tableName;
         }
     }

@@ -30,24 +30,18 @@ import org.springframework.context.annotation.Import;
  * Auto-configuration for the extensible {@code euler-setting} runtime setting
  * stack under {@code euler.setting}.
  *
- * <h2>Extensibility model</h2>
+ * <h2>Bean-driven extensibility model</h2>
  * <ul>
- *   <li>When {@code euler.setting.storage=jdbc}, wires {@link JdbcSettingStore}
- *       (backed by {@code sys_setting} via pure {@code JdbcOperations}) as the
- *       default {@link SettingStore}.</li>
- *   <li>Applications can implement any custom {@link SettingStore} bean (for
- *       example Redis, MongoDB, JPA, Consul, or Nacos) — even without setting
- *       {@code euler.setting.storage=jdbc} — and this configuration will
- *       automatically assemble {@link SettingSerializer},
- *       {@link SettingChangeNotifier}, and {@link DefaultSettingService} around
- *       it.</li>
+ *   <li>Applications can declare any custom {@link SettingStore} bean (for
+ *       example Redis, MongoDB, JPA, Consul, or Nacos) and both built-in stores
+ *       back off automatically.</li>
+ *   <li>Otherwise, when a {@code JdbcOperations} bean is present, wires
+ *       {@link JdbcSettingStore} (backed by {@code sys_setting} via pure
+ *       {@code spring-jdbc}); when no {@code JdbcOperations} bean is available,
+ *       falls back to {@link org.eulerframework.setting.InMemorySettingStore}.</li>
  *   <li>Applications can also independently replace {@link SettingSerializer},
  *       {@link SettingChangeNotifier} (e.g. Redis Pub/Sub cross-node broadcast),
  *       or {@link SettingService} via standard {@code @Bean} definitions.</li>
- *   <li>When {@code euler.setting.storage=in-memory} (the default) and no custom
- *       {@link SettingStore} bean is declared, no {@link SettingService} bean is
- *       activated so unconfigured applications require no {@code sys_setting}
- *       table.</li>
  * </ul>
  */
 @AutoConfiguration(
@@ -63,6 +57,7 @@ import org.springframework.context.annotation.Import;
 @EnableConfigurationProperties(EulerSettingProperties.class)
 @Import({
         EulerSettingJdbcConfiguration.class,
+        EulerSettingInMemoryConfiguration.class,
         EulerSettingCoreConfiguration.class
 })
 public class EulerSettingAutoConfiguration {

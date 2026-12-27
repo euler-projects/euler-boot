@@ -13,18 +13,20 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.eulerframework.boot.autoconfigure.support.security.crypto;
+package org.eulerframework.boot.autoconfigure.support.security.kms;
 
-import org.eulerframework.security.crypto.InMemoryKeyRepository;
-import org.eulerframework.security.crypto.JweKeyProtector;
-import org.eulerframework.security.crypto.KeyEntry;
 import org.eulerframework.security.crypto.KeyMaterialLoader;
-import org.eulerframework.security.crypto.KeyProtector;
-import org.eulerframework.security.crypto.KeyStatus;
+import org.eulerframework.security.jwk.InMemoryJwkRepository;
+import org.eulerframework.security.jwk.JwkEntry;
+import org.eulerframework.security.jwk.JwkStatus;
+import org.eulerframework.security.kms.JweJwkProtector;
+import org.eulerframework.security.kms.JwkProtector;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
@@ -33,81 +35,83 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Wires {@link KeyProtector} whenever {@code euler.security.crypto.master-keys}
- * is configured, independently of whether {@code storage=jdbc} is enabled so
- * other key stores (such as persistent JWK storage) can also rely on KEK
- * envelope protection.
+ * Wires {@link JwkProtector} whenever {@code euler.security.kms.master-keys}
+ * is configured, providing shared KEK envelope protection for all local
+ * persistent keystores (such as {@code crypto_key} and {@code oauth2_jwk}).
  */
 @Configuration(proxyBeanMethods = false)
+@ConditionalOnClass(JweJwkProtector.class)
 @Conditional(OnMasterKeysConfiguredCondition.class)
-class EulerSecurityCryptoProtectorConfiguration {
+class EulerSecurityKmsProtectorConfiguration {
 
-    private record ParsedMasterKeys(List<KeyEntry> entries, String wrappingMasterKid) {
+    private record ParsedMasterKeys(List<JwkEntry> entries, String wrappingMasterKid) {
     }
 
     @Bean
-    @ConditionalOnMissingBean(KeyProtector.class)
-    KeyProtector cryptoKeyProtector(EulerSecurityCryptoProperties properties) {
-        ParsedMasterKeys parsed = parseConfiguredMasterKeyEntries(properties.getMasterKeys());
-        return new JweKeyProtector(new InMemoryKeyRepository(parsed.entries()), parsed.wrappingMasterKid());
+    @ConditionalOnMissingBean(JwkProtector.class)
+    JwkProtector kmsJwkProtector(EulerSecurityKmsProperties properties, ResourceLoader resourceLoader) {
+        ParsedMasterKeys parsed = parseConfiguredMasterKeyEntries(properties.getMasterKeys(), resourceLoader);
+        return new JweJwkProtector(new InMemoryJwkRepository(parsed.entries()), parsed.wrappingMasterKid());
     }
 
     private static ParsedMasterKeys parseConfiguredMasterKeyEntries(
-            Map<String, EulerSecurityCryptoProperties.MasterKeyDefinition> masterKeys) {
+            Map<String, EulerSecurityKmsProperties.MasterKeyDefinition> masterKeys,
+            ResourceLoader resourceLoader) {
         if (masterKeys.isEmpty()) {
-            throw new IllegalStateException(EulerSecurityCryptoProperties.PREFIX
+            throw new IllegalStateException(EulerSecurityKmsProperties.PREFIX
                     + ".master-keys is required — configure at least one entry with 'primary: true'");
         }
         Map<String, String> logicalIdByKid = new LinkedHashMap<>();
         List<String> primaryLogicalIds = new ArrayList<>();
         String primaryMasterKid = null;
-        List<KeyEntry> entries = new ArrayList<>(masterKeys.size());
+        List<JwkEntry> entries = new ArrayList<>(masterKeys.size());
 
-        for (Map.Entry<String, EulerSecurityCryptoProperties.MasterKeyDefinition> entry : masterKeys.entrySet()) {
+        for (Map.Entry<String, EulerSecurityKmsProperties.MasterKeyDefinition> entry : masterKeys.entrySet()) {
             String logicalId = entry.getKey();
-            EulerSecurityCryptoProperties.MasterKeyDefinition def = entry.getValue();
+            EulerSecurityKmsProperties.MasterKeyDefinition def = entry.getValue();
             if (!StringUtils.hasText(def.getKid())) {
                 throw new IllegalStateException(
-                        EulerSecurityCryptoProperties.PREFIX + ".master-keys." + logicalId + ".kid is required");
+                        EulerSecurityKmsProperties.PREFIX + ".master-keys." + logicalId + ".kid is required");
             }
             if (def.getStatus() == null) {
                 throw new IllegalStateException(
-                        EulerSecurityCryptoProperties.PREFIX + ".master-keys." + logicalId + ".status must not be null");
+                        EulerSecurityKmsProperties.PREFIX + ".master-keys." + logicalId + ".status must not be null");
             }
             String previousLogicalId = logicalIdByKid.put(def.getKid(), logicalId);
             if (previousLogicalId != null) {
                 throw new IllegalStateException(
-                        EulerSecurityCryptoProperties.PREFIX + ".master-keys: duplicate kid '" + def.getKid()
+                        EulerSecurityKmsProperties.PREFIX + ".master-keys: duplicate kid '" + def.getKid()
                                 + "' across entries (" + previousLogicalId + ", " + logicalId
                                 + ") — master kid must be unique");
             }
             if (def.isPrimary()) {
-                if (def.getStatus() != KeyStatus.ACTIVE) {
+                if (def.getStatus() != JwkStatus.ACTIVE) {
                     throw new IllegalStateException(
-                            EulerSecurityCryptoProperties.PREFIX + ".master-keys." + logicalId
+                            EulerSecurityKmsProperties.PREFIX + ".master-keys." + logicalId
                                     + ": primary master key must have status ACTIVE, got " + def.getStatus());
                 }
                 primaryLogicalIds.add(logicalId);
                 primaryMasterKid = def.getKid();
             }
             byte[] material = KeyMaterialLoader.load(
-                    JweKeyProtector.MASTER_KEY_ALGORITHM,
+                    JweJwkProtector.MASTER_KEY_ALGORITHM,
                     def.getKid(),
                     def.getKeyFile(),
-                    def.getProperties());
-            entries.add(new KeyEntry(
-                    JweKeyProtector.MASTER_KEY_ALGORITHM,
+                    def.getProperties(),
+                    resourceLoader);
+            entries.add(new JwkEntry(
+                    JweJwkProtector.MASTER_KEY_ALGORITHM,
                     def.getKid(),
                     material,
                     def.getStatus()));
         }
 
         if (primaryLogicalIds.isEmpty()) {
-            throw new IllegalStateException(EulerSecurityCryptoProperties.PREFIX
+            throw new IllegalStateException(EulerSecurityKmsProperties.PREFIX
                     + ".master-keys has no entry with 'primary: true' — exactly one is required");
         }
         if (primaryLogicalIds.size() > 1) {
-            throw new IllegalStateException(EulerSecurityCryptoProperties.PREFIX
+            throw new IllegalStateException(EulerSecurityKmsProperties.PREFIX
                     + ".master-keys has multiple entries with 'primary: true' ("
                     + String.join(", ", primaryLogicalIds) + ") — exactly one is allowed");
         }

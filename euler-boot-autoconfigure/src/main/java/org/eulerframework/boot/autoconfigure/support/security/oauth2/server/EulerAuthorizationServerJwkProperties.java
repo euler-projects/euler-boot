@@ -16,16 +16,28 @@
 package org.eulerframework.boot.autoconfigure.support.security.oauth2.server;
 
 import org.eulerframework.security.jwk.JwkStatus;
+import org.eulerframework.security.jwk.ManagedJwkRepository;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.Assert;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * JWK configuration properties, split into two concerns:
+ * OAuth2 authorization server JWK keystore configuration properties under
+ * {@code euler.security.oauth2.authorizationserver.jwk}, symmetric with
+ * {@code euler.security.crypto.jwk}:
  * <ul>
+ *   <li>{@link #getCacheTtl() cache-ttl}: optional Guava cache TTL override
+ *       for {@code ManagedJwkRepository}; inherits
+ *       {@code euler.security.kms.cache-ttl} when unset.</li>
+ *   <li>{@link #getSeedMode() seed-mode}: bootstrap seeding strategy applied
+ *       when loading {@link #getKeys() keys} into a persistent backend
+ *       ({@code insert-if-absent} by default, or {@code upsert}).</li>
+ *   <li>{@link #getJdbc() jdbc}: local JDBC table configuration (defaults to
+ *       {@code oauth2_jwk}) when {@code JdbcJwkManageService} is active.</li>
  *   <li>{@link #getKeys() keys}: a map of {@code id -> KeyDefinition} entries
  *       bootstrapped into the JWK subsystem at startup. The map key is an
  *       opaque logical id used solely as a stable coordinate so that different
@@ -34,14 +46,9 @@ import java.util.Map;
  *       no bearing on the JWK {@code kid} header, which MUST be declared
  *       explicitly on {@link KeyDefinition#getKid()}. With no
  *       {@code JwkManageService} bean present the map backs an in-memory
- *       repository; with a management bean present the map is upserted into
- *       the persistent backend so every deployment restarts from a known
- *       baseline.</li>
+ *       repository; with a management bean present the map is seeded into
+ *       the persistent backend according to {@link #getSeedMode()}.</li>
  * </ul>
- * <p>
- * Extracted from {@code EulerAuthorizationServerProperties} to keep the JWK
- * surface flat and discoverable; the property path {@code
- * euler.security.oauth2.authorizationserver.jwk.*} is preserved for end users.
  */
 @ConfigurationProperties(prefix = EulerAuthorizationServerJwkProperties.PREFIX)
 public class EulerAuthorizationServerJwkProperties {
@@ -49,22 +56,23 @@ public class EulerAuthorizationServerJwkProperties {
     public static final String PREFIX = "euler.security.oauth2.authorizationserver.jwk";
 
     /**
-     * Backing storage mode for OAuth2 authorization server JWKs.
+     * Optional Guava {@code expireAfterWrite} TTL override for the OAuth2
+     * {@code ManagedJwkRepository}. When unset, inherits
+     * {@code euler.security.kms.cache-ttl} (default 5s).
      */
-    public enum StorageType {
-        /** Process-local in-memory repository (default). */
-        IN_MEMORY,
-        /** Relational database persistence via {@code JdbcJwkManageService}. */
-        JDBC
-    }
+    private Duration cacheTtl;
 
     /**
-     * Backing storage strategy. Defaults to {@link StorageType#IN_MEMORY}.
+     * Strategy applied when bootstrapping {@link #keys} into a backing
+     * {@code JwkManageService} at startup. Defaults to
+     * {@link ManagedJwkRepository.SeedMode#INSERT_IF_ABSENT} so runtime
+     * administrative changes (such as rotating or retiring a signing key) are
+     * preserved across restarts.
      */
-    private StorageType storage = StorageType.IN_MEMORY;
+    private ManagedJwkRepository.SeedMode seedMode = ManagedJwkRepository.SeedMode.INSERT_IF_ABSENT;
 
     /**
-     * JDBC persistence settings used when {@code storage=jdbc}.
+     * JDBC persistence settings used when {@code JdbcJwkManageService} is active.
      */
     private final Jdbc jdbc = new Jdbc();
 
@@ -86,13 +94,21 @@ public class EulerAuthorizationServerJwkProperties {
      */
     private Map<String, KeyDefinition> keys = new LinkedHashMap<>();
 
-    public StorageType getStorage() {
-        return this.storage;
+    public Duration getCacheTtl() {
+        return this.cacheTtl;
     }
 
-    public void setStorage(StorageType storage) {
-        Assert.notNull(storage, "'storage' must not be null");
-        this.storage = storage;
+    public void setCacheTtl(Duration cacheTtl) {
+        this.cacheTtl = cacheTtl;
+    }
+
+    public ManagedJwkRepository.SeedMode getSeedMode() {
+        return this.seedMode;
+    }
+
+    public void setSeedMode(ManagedJwkRepository.SeedMode seedMode) {
+        Assert.notNull(seedMode, "'seed-mode' must not be null");
+        this.seedMode = seedMode;
     }
 
     public Jdbc getJdbc() {
@@ -160,7 +176,7 @@ public class EulerAuthorizationServerJwkProperties {
         private String use = "sig";
 
         /**
-         * Lifecycle status: {@code PENDING / ACTIVE / DEPRECATED / VERIFY_ONLY / RETIRED}.
+         * Lifecycle status: {@code PENDING / ACTIVE / DEPRECATED / RETIRED}.
          */
         private JwkStatus status = JwkStatus.ACTIVE;
 

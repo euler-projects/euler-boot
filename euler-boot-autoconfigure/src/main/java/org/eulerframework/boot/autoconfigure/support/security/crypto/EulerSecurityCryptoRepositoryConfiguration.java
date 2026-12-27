@@ -16,22 +16,23 @@
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
 import com.nimbusds.jose.EncryptionMethod;
-import org.eulerframework.security.crypto.CryptoKey;
-import org.eulerframework.security.crypto.DataEncryptionManageService;
+import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsProperties;
 import org.eulerframework.security.crypto.DataEncryptionPolicySource;
 import org.eulerframework.security.crypto.DataEncryptionSpec;
-import org.eulerframework.security.crypto.InMemoryKeyRepository;
 import org.eulerframework.security.crypto.JweDataCipher;
-import org.eulerframework.security.crypto.KeyEntry;
-import org.eulerframework.security.crypto.KeyManageService;
-import org.eulerframework.security.crypto.KeyRepository;
-import org.eulerframework.security.crypto.ManagedDataEncryptionPolicySource;
-import org.eulerframework.security.crypto.ManagedKeyRepository;
+import org.eulerframework.security.jwk.InMemoryJwkRepository;
+import org.eulerframework.security.jwk.JwkEntry;
+import org.eulerframework.security.jwk.JwkManageService;
+import org.eulerframework.security.jwk.JwkRepository;
+import org.eulerframework.security.jwk.ManagedJwk;
+import org.eulerframework.security.jwk.ManagedJwkRepository;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
@@ -39,6 +40,21 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/**
+ * Bean-driven {@code cryptoJwkRepository} and fallback
+ * {@link DataEncryptionPolicySource} auto-configuration depending exclusively on
+ * {@code euler-security-crypto} (zero {@code euler-security-kms} dependency),
+ * strictly isolated by bean name so peer keystores (such as
+ * {@code oauth2JwkManageService} / {@code oauth2JwkRepository}) never interfere:
+ * <ul>
+ *   <li>If a custom {@code cryptoJwkRepository} bean is already registered,
+ *       both defaults back off.</li>
+ *   <li>Otherwise, if a {@code cryptoJwkManageService} bean is present (either
+ *       auto-configured by {@code euler-security-kms} or supplied by a custom
+ *       KMS implementation), wires {@link ManagedJwkRepository}.</li>
+ *   <li>Otherwise, falls back to {@link InMemoryJwkRepository}.</li>
+ * </ul>
+ */
 @Configuration(proxyBeanMethods = false)
 class EulerSecurityCryptoRepositoryConfiguration {
 
@@ -46,57 +62,52 @@ class EulerSecurityCryptoRepositoryConfiguration {
             .map(m -> m.getName().toUpperCase(Locale.ROOT))
             .collect(Collectors.toUnmodifiableSet());
 
-    @Bean
-    @ConditionalOnMissingBean(KeyRepository.class)
-    @ConditionalOnBean(KeyManageService.class)
-    KeyRepository managedCryptoKeyRepository(KeyManageService keyManageService,
-                                             EulerSecurityCryptoProperties properties) {
-        List<KeyEntry> initialEntries = EulerSecurityCryptoAutoConfiguration
-                .parseConfiguredKeyEntries(properties.getKeys());
-        return new ManagedKeyRepository(
-                keyManageService,
+    @Bean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME)
+    @ConditionalOnMissingBean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME)
+    @ConditionalOnBean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
+    JwkRepository managedCryptoJwkRepository(
+            @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
+            JwkManageService jwkManageService,
+            EulerSecurityCryptoProperties properties,
+            ObjectProvider<EulerSecurityKmsProperties> kmsPropertiesProvider,
+            ResourceLoader resourceLoader) {
+        List<JwkEntry> initialEntries = EulerSecurityCryptoAutoConfiguration
+                .parseConfiguredKeyEntries(properties.getJwk().getKeys(), resourceLoader);
+        return new ManagedJwkRepository(
+                jwkManageService,
                 initialEntries,
-                properties.getCacheTtl());
+                properties.getJwk().getSeedMode(),
+                EulerSecurityKmsProperties.resolveCacheTtl(
+                        properties.getJwk().getCacheTtl(),
+                        kmsPropertiesProvider.getIfAvailable()));
     }
 
-    @Bean
-    @ConditionalOnMissingBean({KeyRepository.class, KeyManageService.class})
-    KeyRepository inMemoryCryptoKeyRepository(EulerSecurityCryptoProperties properties) {
-        List<KeyEntry> initialEntries = EulerSecurityCryptoAutoConfiguration
-                .parseConfiguredKeyEntries(properties.getKeys());
-        return new InMemoryKeyRepository(initialEntries);
+    @Bean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME)
+    @ConditionalOnMissingBean(name = {
+            EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME,
+            EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME
+    })
+    JwkRepository inMemoryCryptoJwkRepository(EulerSecurityCryptoProperties properties,
+                                              ResourceLoader resourceLoader) {
+        List<JwkEntry> initialEntries = EulerSecurityCryptoAutoConfiguration
+                .parseConfiguredKeyEntries(properties.getJwk().getKeys(), resourceLoader);
+        return new InMemoryJwkRepository(initialEntries);
     }
 
     @Bean
     @ConditionalOnMissingBean(DataEncryptionPolicySource.class)
-    @ConditionalOnBean(DataEncryptionManageService.class)
-    DataEncryptionPolicySource managedCryptoDataEncryptionPolicySource(
-            DataEncryptionManageService dataEncryptionManageService,
-            KeyRepository keyRepository,
-            ObjectProvider<KeyManageService> keyManageServiceProvider,
-            EulerSecurityCryptoProperties properties) {
-        // KeyRepository parameter guarantees bootstrap key seeding finishes before encryption policy seeding
-        DataEncryptionSpec initialSpec = resolveInitialManagedSpec(
-                properties.getEncryption(), keyRepository, keyManageServiceProvider.getIfAvailable());
-        return new ManagedDataEncryptionPolicySource(
-                dataEncryptionManageService,
-                initialSpec,
-                properties.getCacheTtl());
-    }
-
-    @Bean
-    @ConditionalOnMissingBean({DataEncryptionPolicySource.class, DataEncryptionManageService.class})
     DataEncryptionPolicySource inMemoryCryptoDataEncryptionPolicySource(
-            KeyRepository keyRepository,
+            @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME)
+            JwkRepository jwkRepository,
             EulerSecurityCryptoProperties properties) {
-        DataEncryptionSpec spec = resolveInMemorySpec(properties.getEncryption(), keyRepository);
+        DataEncryptionSpec spec = resolveInMemorySpec(properties.getEncryption(), jwkRepository);
         return () -> spec;
     }
 
     static DataEncryptionSpec resolveInitialManagedSpec(
             EulerSecurityCryptoProperties.Encryption encryption,
-            KeyRepository keyRepository,
-            KeyManageService keyManageService) {
+            JwkRepository jwkRepository,
+            JwkManageService jwkManageService) {
         if (!encryption.isEnabled()) {
             return DataEncryptionSpec.DISABLED;
         }
@@ -110,19 +121,19 @@ class EulerSecurityCryptoRepositoryConfiguration {
         if (StringUtils.hasText(configuredAlg)) {
             return DataEncryptionSpec.enabled(configuredAlg, kid);
         }
-        if (keyManageService != null) {
-            CryptoKey key = keyManageService.loadKeyByKid(kid);
+        if (jwkManageService != null) {
+            ManagedJwk key = jwkManageService.loadJwkByKid(kid);
             if (key != null && StringUtils.hasText(key.getAlg())) {
                 return DataEncryptionSpec.enabled(key.getAlg(), kid);
             }
         }
-        KeyEntry entry = keyRepository.getKey(kid);
+        JwkEntry entry = jwkRepository.getJwk(kid);
         return DataEncryptionSpec.enabled(entry.alg(), entry.kid());
     }
 
     private static DataEncryptionSpec resolveInMemorySpec(
             EulerSecurityCryptoProperties.Encryption encryption,
-            KeyRepository keyRepository) {
+            JwkRepository jwkRepository) {
         if (!encryption.isEnabled()) {
             return DataEncryptionSpec.DISABLED;
         }
@@ -132,8 +143,12 @@ class EulerSecurityCryptoRepositoryConfiguration {
                     + ".encryption.kid is required when " + EulerSecurityCryptoProperties.PREFIX
                     + ".encryption.enabled=true");
         }
-        // Fail fast at startup if the configured kid does not exist or is DISABLED
-        KeyEntry entry = keyRepository.getKey(kid);
+        // Fail fast at startup if the configured kid does not exist or is not ACTIVE
+        JwkEntry entry = jwkRepository.getJwk(kid);
+        if (!entry.isActive()) {
+            throw new IllegalStateException("Key '" + kid + "' has status " + entry.status()
+                    + " and cannot be used as active data-encryption key");
+        }
         String keyAlg = entry.alg().toUpperCase(Locale.ROOT);
         if (!SUPPORTED_JWE_ALGS.contains(keyAlg)) {
             throw new IllegalStateException("Key '" + kid + "' uses unsupported data-encryption algorithm '"

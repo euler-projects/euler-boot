@@ -17,19 +17,24 @@ package org.eulerframework.boot.autoconfigure.support.setting;
 
 import org.eulerframework.setting.JdbcSettingStore;
 import org.eulerframework.setting.SettingStore;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcOperations;
 
+/**
+ * Automatically wires {@link JdbcSettingStore} whenever {@link JdbcOperations}
+ * is present in the application context and the application has not supplied
+ * its own {@link SettingStore} bean.
+ */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnClass(JdbcOperations.class)
-@ConditionalOnProperty(prefix = EulerSettingProperties.PREFIX, name = "storage", havingValue = "jdbc")
 class EulerSettingJdbcConfiguration {
 
     @Bean
+    @ConditionalOnBean(JdbcOperations.class)
     @ConditionalOnMissingBean(SettingStore.class)
     SettingStore jdbcSettingStore(JdbcOperations jdbcOperations,
                                   EulerSettingProperties properties) {

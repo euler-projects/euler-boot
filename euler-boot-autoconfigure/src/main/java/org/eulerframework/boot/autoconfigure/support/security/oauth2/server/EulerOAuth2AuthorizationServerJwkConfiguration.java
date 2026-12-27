@@ -16,12 +16,15 @@
 package org.eulerframework.boot.autoconfigure.support.security.oauth2.server;
 
 import com.nimbusds.jose.jwk.JWK;
+import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsProperties;
 import org.eulerframework.boot.autoconfigure.support.security.oauth2.server.EulerAuthorizationServerJwkProperties.KeyDefinition;
 import org.eulerframework.boot.autoconfigure.support.security.oauth2.server.util.JwkEntryParser;
 import org.eulerframework.security.jwk.*;
 import org.eulerframework.security.jwk.source.ManagedJwkSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -44,9 +47,14 @@ import java.util.List;
 /**
  * Auto-configuration that replaces Spring Boot's built-in
  * {@link com.nimbusds.jose.jwk.source.ImmutableJWKSet} with a {@link ManagedJwkSource}
- * whenever at least one JWK is predefined through the Spring Boot configuration file.
+ * whenever OAuth2 JWKs are supplied via configuration
+ * ({@code euler.security.oauth2.authorizationserver.jwk.keys}), an
+ * {@code oauth2JwkManageService} bean (built-in JDBC KMS or custom remote KMS),
+ * or an {@code oauth2JwkRepository} bean.
  * Unlike the immutable default, {@link ManagedJwkSource} resolves JWKs dynamically from
- * a {@link JwkRepository}, so key changes are picked up at runtime.
+ * an OAuth2-dedicated {@link JwkRepository} bean
+ * ({@value #OAUTH2_JWK_REPOSITORY_BEAN_NAME}), kept isolated from the general
+ * data-encryption {@code cryptoJwkRepository} bean.
  * <p>
  * This configuration also redefines the {@link NimbusJwtEncoder} bean so that it is
  * wired against the signing-only projection exposed by
@@ -54,48 +62,18 @@ import java.util.List;
  * {@link JwkStatus#ACTIVE} entries holding a private key, and installs a deterministic
  * {@code JwkSelector} tie-breaker for the rare case where several candidates share the
  * same algorithm.
- * <p>
- * Every bean exposed here can be overridden by an application-defined bean of the same
- * type. Partial overrides are supported as well &mdash; for example, a project may only
- * customise {@link ManagedJwkSource} while still relying on the {@link NimbusJwtEncoder}
- * built by {@link EulerOAuth2AuthorizationServerJwkConfiguration#jwtEncoder(ManagedJwkSource)},
- * or only replace {@link JwkRepository} and keep everything else.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnClass(ManagedJwkSource.class)
-@Conditional(OnJwkKeysConfiguredCondition.class)
+@Conditional(OnOAuth2JwkConfiguredCondition.class)
 @EnableConfigurationProperties(EulerAuthorizationServerJwkProperties.class)
 public class EulerOAuth2AuthorizationServerJwkConfiguration {
 
+    public static final String OAUTH2_JWK_MANAGE_SERVICE_BEAN_NAME = "oauth2JwkManageService";
+    public static final String OAUTH2_JWK_REPOSITORY_BEAN_NAME = "oauth2JwkRepository";
+
     private static final Logger LOGGER = LoggerFactory.getLogger(EulerOAuth2AuthorizationServerJwkConfiguration.class);
 
-    /**
-     * Replace the default {@link JwtEncoder} wired by {@code OAuth2ConfigurerUtils}.
-     * The default encoder binds against the full {@link ManagedJwkSource}, which also
-     * serves the {@code /oauth2/jwks} endpoint and therefore intentionally publishes
-     * {@link JwkStatus#PENDING}, {@link JwkStatus#DEPRECATED} and
-     * {@link JwkStatus#VERIFY_ONLY} keys for verifier warm-up. Feeding that same set
-     * into the encoder risks picking a non-ACTIVE key for signing.
-     *
-     * <p>Instead, this encoder is wired against
-     * {@link ManagedJwkSource#signingJwkSource()}, a projection restricted to
-     * {@linkplain JwkEntry#isActive() active} entries carrying a private key. Bundled
-     * repositories enforce "at most one ACTIVE key per algorithm", which keeps the
-     * projection unambiguous per algorithm, but a custom {@link JwkManageService} may
-     * not carry that guarantee. To stay deterministic even in that case, a
-     * {@code JwkSelector} tie-breaker is installed via
-     * {@link NimbusJwtEncoder#setJwkSelector(org.springframework.core.convert.converter.Converter)}:
-     * among candidates returned by Nimbus for a given algorithm, the entry with the
-     * newer {@code iat} wins; on identical {@code iat}, the entry with the smaller
-     * {@code kid} (lexicographic) wins. When no ACTIVE signing key is available, the
-     * encoder fails fast rather than silently falling back onto a PENDING one.
-     *
-     * @param jwkSource managed source backing the encoder; must expose at least one
-     *                  ACTIVE JWK with a private part for every signing algorithm used
-     *                  by the application
-     * @return a {@link NimbusJwtEncoder} bound to the signing-only projection, with a
-     * deterministic tie-breaker installed
-     */
     @Bean
     @ConditionalOnMissingBean(JwtEncoder.class)
     JwtEncoder jwtEncoder(ManagedJwkSource jwkSource) {
@@ -103,8 +81,7 @@ public class EulerOAuth2AuthorizationServerJwkConfiguration {
         jwtEncoder.setJwkSelector(jwks -> jwks.stream()
                 .filter(JWK::isPrivate)
                 // Deterministic tie-breaker when several ACTIVE signing candidates
-                // collide on the same algorithm (bundled repositories enforce
-                // uniqueness, but custom JwkManageService implementations may not):
+                // collide on the same algorithm:
                 // newer iat wins; on identical iat, smaller kid (lexicographic) wins.
                 .min(Comparator
                         .comparing(JWK::getIssueTime, Comparator.nullsLast(Comparator.reverseOrder()))
@@ -121,33 +98,41 @@ public class EulerOAuth2AuthorizationServerJwkConfiguration {
     static class ManagedJwkSourceConfiguration {
         @Bean
         @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-        ManagedJwkSource managedJwkSource(JwkRepository repository) {
+        ManagedJwkSource managedJwkSource(
+                @Qualifier(OAUTH2_JWK_REPOSITORY_BEAN_NAME) JwkRepository repository) {
             return new ManagedJwkSource(repository);
         }
 
-        @Bean
-        @ConditionalOnMissingBean(JwkRepository.class)
-        @ConditionalOnBean(JwkManageService.class)
-        JwkRepository managedJwkRepository(
-                JwkManageService manageService,
+        @Bean(name = OAUTH2_JWK_REPOSITORY_BEAN_NAME)
+        @ConditionalOnMissingBean(name = OAUTH2_JWK_REPOSITORY_BEAN_NAME)
+        @ConditionalOnBean(name = OAUTH2_JWK_MANAGE_SERVICE_BEAN_NAME)
+        JwkRepository oauth2ManagedJwkRepository(
+                @Qualifier(OAUTH2_JWK_MANAGE_SERVICE_BEAN_NAME) JwkManageService manageService,
                 EulerAuthorizationServerJwkProperties props,
+                ObjectProvider<EulerSecurityKmsProperties> kmsPropertiesProvider,
                 ResourceLoader resourceLoader) {
             List<JwkEntry> initialEntries = parseJwkEntries(props.getKeys().values(), new JwkEntryParser(resourceLoader));
-            ManagedJwkRepository repository = new ManagedJwkRepository(manageService, initialEntries);
-            LOGGER.info("Managed JWK repository initialized with {} preconfigured jwks", initialEntries.size());
+            ManagedJwkRepository repository = new ManagedJwkRepository(
+                    manageService,
+                    initialEntries,
+                    props.getSeedMode(),
+                    EulerSecurityKmsProperties.resolveCacheTtl(
+                            props.getCacheTtl(),
+                            kmsPropertiesProvider.getIfAvailable()));
+            LOGGER.info("Managed OAuth2 JWK repository initialized with {} preconfigured jwks", initialEntries.size());
             return repository;
         }
 
-        @Bean
-        @ConditionalOnMissingBean({
-                JwkRepository.class,
-                JwkManageService.class
+        @Bean(name = OAUTH2_JWK_REPOSITORY_BEAN_NAME)
+        @ConditionalOnMissingBean(name = {
+                OAUTH2_JWK_REPOSITORY_BEAN_NAME,
+                OAUTH2_JWK_MANAGE_SERVICE_BEAN_NAME
         })
-        JwkRepository inMemoryJwkRepository(EulerAuthorizationServerJwkProperties props,
-                                            ResourceLoader resourceLoader) {
+        JwkRepository oauth2InMemoryJwkRepository(EulerAuthorizationServerJwkProperties props,
+                                                  ResourceLoader resourceLoader) {
             List<JwkEntry> initialEntries = parseJwkEntries(props.getKeys().values(), new JwkEntryParser(resourceLoader));
             InMemoryJwkRepository repository = new InMemoryJwkRepository(initialEntries);
-            LOGGER.info("In memory JWK repository initialized with {} preconfigured jwks", initialEntries.size());
+            LOGGER.info("In memory OAuth2 JWK repository initialized with {} preconfigured jwks", initialEntries.size());
             return repository;
         }
 

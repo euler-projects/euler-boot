@@ -15,14 +15,11 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
-import org.eulerframework.security.crypto.DataEncryptionManageService;
-import org.eulerframework.security.crypto.DataEncryptionPolicySource;
-import org.eulerframework.security.crypto.DataEncryptionSpec;
-import org.eulerframework.security.crypto.KeyManageService;
-import org.eulerframework.security.crypto.KeyRepository;
-import org.eulerframework.security.crypto.setting.SettingDataEncryptionManageService;
+import org.eulerframework.security.jwk.JwkManageService;
+import org.eulerframework.security.kms.DataEncryptionManageService;
+import org.eulerframework.security.kms.SettingDataEncryptionManageService;
 import org.eulerframework.setting.SettingService;
-import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -30,10 +27,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Bridges {@code euler-security-crypto}'s {@link DataEncryptionManageService}
- * onto {@code euler-setting}'s {@link SettingService} whenever both a
- * {@link SettingService} bean (JDBC {@code sys_setting} or any user-supplied
- * {@code SettingStore}) and a {@link KeyManageService} bean are present.
+ * Bridges {@code euler-security-kms}'s {@link DataEncryptionManageService} onto
+ * {@code euler-setting}'s {@link SettingService} whenever both a
+ * {@link SettingService} bean and the crypto-dedicated
+ * {@value EulerSecurityCryptoAutoConfiguration#CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME}
+ * bean are present.
  *
  * <p>Isolated behind {@code @ConditionalOnClass} so applications that exclude
  * {@code euler-setting} can still load {@link EulerSecurityCryptoAutoConfiguration}
@@ -41,36 +39,16 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnClass({SettingService.class, SettingDataEncryptionManageService.class})
+@ConditionalOnBean(SettingService.class)
 class EulerSecurityCryptoSettingConfiguration {
 
     @Bean
-    @ConditionalOnBean({SettingService.class, KeyManageService.class})
+    @ConditionalOnBean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
     @ConditionalOnMissingBean(DataEncryptionManageService.class)
     DataEncryptionManageService settingCryptoDataEncryptionManageService(
             SettingService settingService,
-            KeyManageService keyManageService) {
-        return new SettingDataEncryptionManageService(settingService, keyManageService);
-    }
-
-    @Bean
-    @ConditionalOnBean(DataEncryptionManageService.class)
-    @ConditionalOnMissingBean(DataEncryptionPolicySource.class)
-    DataEncryptionPolicySource settingCryptoDataEncryptionPolicySource(
-            DataEncryptionManageService dataEncryptionManageService,
-            KeyRepository keyRepository,
-            ObjectProvider<KeyManageService> keyManageServiceProvider,
-            EulerSecurityCryptoProperties properties) {
-        DataEncryptionSpec initialSpec = EulerSecurityCryptoRepositoryConfiguration.resolveInitialManagedSpec(
-                properties.getEncryption(), keyRepository, keyManageServiceProvider.getIfAvailable());
-        if (dataEncryptionManageService instanceof SettingDataEncryptionManageService settingBacked) {
-            if (initialSpec.enabled()) {
-                settingBacked.initializePolicyIfAbsent(initialSpec);
-            }
-            return settingBacked::getCachedPolicySpec;
-        }
-        return new org.eulerframework.security.crypto.ManagedDataEncryptionPolicySource(
-                dataEncryptionManageService,
-                initialSpec,
-                properties.getCacheTtl());
+            @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
+            JwkManageService jwkManageService) {
+        return new SettingDataEncryptionManageService(settingService, jwkManageService);
     }
 }

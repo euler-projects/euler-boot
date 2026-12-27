@@ -15,38 +15,42 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
-import org.eulerframework.security.crypto.JdbcKeyManageService;
-import org.eulerframework.security.crypto.KeyManageService;
-import org.eulerframework.security.crypto.KeyMaterialGenerator;
-import org.eulerframework.security.crypto.KeyProtector;
-import org.springframework.beans.factory.ObjectProvider;
+import org.eulerframework.security.jwk.JwkManageService;
+import org.eulerframework.security.kms.JdbcJwkManageService;
+import org.eulerframework.security.kms.JwkProtector;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcOperations;
 
+/**
+ * Automatically wires a crypto-dedicated {@link JdbcJwkManageService}
+ * (default table {@code crypto_key}, registered under bean name
+ * {@value EulerSecurityCryptoAutoConfiguration#CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME}
+ * so it remains strictly isolated from other domain keystores such as
+ * {@code oauth2JwkManageService}) whenever {@code euler-security-kms} is on the
+ * classpath, both {@link JdbcOperations} and {@link JwkProtector} beans exist,
+ * and the application has not supplied its own {@code cryptoJwkManageService}
+ * or {@code cryptoJwkRepository} bean.
+ */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnClass(JdbcOperations.class)
-@ConditionalOnProperty(prefix = EulerSecurityCryptoProperties.PREFIX, name = "storage", havingValue = "jdbc")
+@ConditionalOnClass({JdbcOperations.class, JdbcJwkManageService.class, JwkProtector.class})
 class EulerSecurityCryptoJdbcConfiguration {
 
-    @Bean
-    @ConditionalOnMissingBean(KeyManageService.class)
-    KeyManageService jdbcCryptoKeyManageService(JdbcOperations jdbcOperations,
-                                                ObjectProvider<KeyProtector> keyProtectorProvider,
-                                                KeyMaterialGenerator keyMaterialGenerator,
-                                                EulerSecurityCryptoProperties properties) {
-        KeyProtector keyProtector = keyProtectorProvider.getIfAvailable();
-        if (keyProtector == null) {
-            throw new IllegalStateException(EulerSecurityCryptoProperties.PREFIX
-                    + ".master-keys is required when storage=jdbc — configure at least one entry with 'primary: true' or provide a custom KeyProtector bean");
-        }
-        return new JdbcKeyManageService(
+    @Bean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
+    @ConditionalOnBean({JdbcOperations.class, JwkProtector.class})
+    @ConditionalOnMissingBean(name = {
+            EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME,
+            EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME
+    })
+    JwkManageService cryptoJwkManageService(JdbcOperations jdbcOperations,
+                                            JwkProtector jwkProtector,
+                                            EulerSecurityCryptoProperties properties) {
+        return new JdbcJwkManageService(
                 jdbcOperations,
-                keyProtector,
-                keyMaterialGenerator,
-                properties.getJdbc().getTableName());
+                jwkProtector,
+                properties.getJwk().getJdbc().getTableName());
     }
 }

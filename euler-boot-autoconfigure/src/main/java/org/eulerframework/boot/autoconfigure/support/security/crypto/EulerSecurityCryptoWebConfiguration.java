@@ -15,10 +15,12 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
-import org.eulerframework.security.crypto.DataEncryptionManageService;
-import org.eulerframework.security.crypto.KeyManageService;
-import org.eulerframework.security.crypto.web.CryptoKeyManagementController;
-import org.eulerframework.security.crypto.web.DataEncryptionManagementController;
+import org.eulerframework.security.crypto.KeyMaterialGenerator;
+import org.eulerframework.security.jwk.JwkManageService;
+import org.eulerframework.security.kms.DataEncryptionManageService;
+import org.eulerframework.security.kms.web.CryptoKeyManagementController;
+import org.eulerframework.security.kms.web.DataEncryptionManagementController;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -41,18 +43,20 @@ import org.springframework.web.servlet.DispatcherServlet;
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@ConditionalOnClass(DispatcherServlet.class)
+@ConditionalOnClass({DispatcherServlet.class, CryptoKeyManagementController.class})
 @ConditionalOnProperty(prefix = EulerSecurityCryptoEndpointProperties.PREFIX, name = "enabled", havingValue = "true")
 class EulerSecurityCryptoWebConfiguration {
 
     @Bean
-    @ConditionalOnBean(KeyManageService.class)
+    @ConditionalOnBean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
     @ConditionalOnMissingBean(CryptoKeyManagementController.class)
     CryptoKeyManagementController cryptoKeyManagementController(
-            KeyManageService keyManageService,
+            @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
+            JwkManageService jwkManageService,
+            KeyMaterialGenerator keyMaterialGenerator,
             EulerSecurityCryptoEndpointProperties endpointProperties) {
         EulerSecurityCryptoSecurityConfiguration.normalizeBasePath(endpointProperties.getBasePath());
-        return new CryptoKeyManagementController(keyManageService);
+        return new CryptoKeyManagementController(jwkManageService, keyMaterialGenerator);
     }
 
     @Bean

@@ -15,7 +15,6 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
-import org.eulerframework.security.crypto.web.CryptoEndpoints;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.ArrayList;
@@ -49,6 +48,8 @@ public class EulerSecurityCryptoEndpointProperties {
 
     public static final String PREFIX = "euler.security.web.endpoint.crypto";
 
+    public static final String DEFAULT_BASE_PATH = "/admin/api/crypto";
+
     public static final List<String> DEFAULT_AUTHORITIES = List.of("root", "admin");
 
     /**
@@ -64,7 +65,7 @@ public class EulerSecurityCryptoEndpointProperties {
      * not end with {@code '/'}; sub-resources such as {@code /keys} are mounted
      * beneath this prefix).
      */
-    private String basePath = CryptoEndpoints.DEFAULT_BASE_PATH;
+    private String basePath = DEFAULT_BASE_PATH;
 
     /**
      * Authorities permitted to access any endpoint under {@code basePath} and

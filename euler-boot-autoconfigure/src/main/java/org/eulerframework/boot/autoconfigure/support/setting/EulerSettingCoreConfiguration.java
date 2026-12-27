@@ -53,7 +53,7 @@ class EulerSettingCoreConfiguration {
     }
 
     @Bean
-    @ConditionalOnBean(SettingStore.class)
+    @ConditionalOnBean({SettingStore.class, SettingSerializer.class, SettingChangeNotifier.class})
     @ConditionalOnMissingBean(SettingService.class)
     SettingService settingService(SettingStore settingStore,
                                   SettingSerializer settingSerializer,

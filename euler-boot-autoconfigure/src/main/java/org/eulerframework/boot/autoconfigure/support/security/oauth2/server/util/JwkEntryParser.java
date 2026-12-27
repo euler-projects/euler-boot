@@ -24,9 +24,11 @@ import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
 import org.eulerframework.boot.autoconfigure.support.security.oauth2.server.EulerAuthorizationServerJwkProperties.KeyDefinition;
 import org.eulerframework.security.jwk.JwkEntry;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.util.Assert;
+import org.springframework.util.ResourceUtils;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -89,7 +91,9 @@ public class JwkEntryParser {
      */
     private JWK loadKeyFile(KeyDefinition def) {
         String location = def.getKeyFile();
-        Resource resource = loader.getResource(location);
+        Resource resource = ResourceUtils.isUrl(location)
+                ? loader.getResource(location)
+                : new FileSystemResource(location);
         if (!resource.exists()) {
             throw new IllegalStateException(
                     "Entry " + def.getKid() + ": key file not found at '" + location + "'");

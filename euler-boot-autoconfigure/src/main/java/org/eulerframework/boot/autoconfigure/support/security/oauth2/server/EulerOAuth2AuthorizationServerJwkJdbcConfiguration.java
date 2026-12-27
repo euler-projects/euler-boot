@@ -15,43 +15,44 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.oauth2.server;
 
-import org.eulerframework.security.crypto.KeyProtector;
-import org.eulerframework.security.jwk.JdbcJwkManageService;
 import org.eulerframework.security.jwk.JwkManageService;
-import org.springframework.beans.factory.ObjectProvider;
+import org.eulerframework.security.kms.JdbcJwkManageService;
+import org.eulerframework.security.kms.JwkProtector;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcOperations;
 
 /**
- * Wires an OAuth2-dedicated {@link JdbcJwkManageService} (defaulting to the
- * {@code oauth2_jwk} table) when
- * {@code euler.security.oauth2.authorizationserver.jwk.storage=jdbc}.
+ * Automatically wires an OAuth2-dedicated {@link JdbcJwkManageService}
+ * (defaulting to the {@code oauth2_jwk} table, registered under bean name
+ * {@value EulerOAuth2AuthorizationServerJwkConfiguration#OAUTH2_JWK_MANAGE_SERVICE_BEAN_NAME}
+ * so it remains isolated from the {@code @Primary} {@code cryptoJwkManageService})
+ * whenever {@code euler-security-kms} is on the classpath, both
+ * {@link JdbcOperations} and {@link JwkProtector} beans exist, and the
+ * application has not already supplied its own {@code oauth2JwkManageService}
+ * or {@code oauth2JwkRepository} bean.
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnClass({JdbcOperations.class, JdbcJwkManageService.class, KeyProtector.class})
-@ConditionalOnProperty(prefix = EulerAuthorizationServerJwkProperties.PREFIX, name = "storage", havingValue = "jdbc")
+@ConditionalOnClass({JdbcOperations.class, JdbcJwkManageService.class, JwkProtector.class})
 @EnableConfigurationProperties(EulerAuthorizationServerJwkProperties.class)
 class EulerOAuth2AuthorizationServerJwkJdbcConfiguration {
 
-    @Bean
-    @ConditionalOnMissingBean(JwkManageService.class)
-    JwkManageService oauth2JdbcJwkManageService(JdbcOperations jdbcOperations,
-                                                ObjectProvider<KeyProtector> keyProtectorProvider,
-                                                EulerAuthorizationServerJwkProperties properties) {
-        KeyProtector keyProtector = keyProtectorProvider.getIfAvailable();
-        if (keyProtector == null) {
-            throw new IllegalStateException(EulerAuthorizationServerJwkProperties.PREFIX
-                    + ".storage=jdbc requires a KeyProtector bean — configure euler.security.crypto.master-keys "
-                    + "(with an entry having 'primary: true') or provide a custom KeyProtector bean");
-        }
+    @Bean(name = EulerOAuth2AuthorizationServerJwkConfiguration.OAUTH2_JWK_MANAGE_SERVICE_BEAN_NAME)
+    @ConditionalOnBean({JdbcOperations.class, JwkProtector.class})
+    @ConditionalOnMissingBean(name = {
+            EulerOAuth2AuthorizationServerJwkConfiguration.OAUTH2_JWK_MANAGE_SERVICE_BEAN_NAME,
+            EulerOAuth2AuthorizationServerJwkConfiguration.OAUTH2_JWK_REPOSITORY_BEAN_NAME
+    })
+    JwkManageService oauth2JwkManageService(JdbcOperations jdbcOperations,
+                                            JwkProtector jwkProtector,
+                                            EulerAuthorizationServerJwkProperties properties) {
         return new JdbcJwkManageService(
                 jdbcOperations,
-                keyProtector,
+                jwkProtector,
                 properties.getJdbc().getTableName());
     }
 }
