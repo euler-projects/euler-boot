@@ -13,9 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.eulerframework.boot.autoconfigure.support.security.crypto;
+package org.eulerframework.boot.autoconfigure.support.security.crypto.servlet;
 
 import org.eulerframework.boot.autoconfigure.support.security.EulerAuthorizeHttpRequestsCustomizer;
+import org.eulerframework.boot.autoconfigure.support.security.crypto.EulerSecurityCryptoEndpointProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -27,10 +28,10 @@ import org.springframework.util.StringUtils;
 import java.util.List;
 
 /**
- * Contributes URL-level authorization rules for the entire
+ * Contributes URL-level authorization rules for the
  * {@code euler.security.web.endpoint.crypto} administrative endpoint namespace
- * ({@code <base-path>} and {@code <base-path>/**}, covering {@code /keys} as
- * well as future data-encryption management sub-endpoints) to Euler-managed
+ * ({@code <base-path>} and {@code <base-path>/**}, covering
+ * {@code /encryption} and future crypto sub-endpoints) to Euler-managed
  * {@code SecurityFilterChain} beans whenever
  * {@code euler.security.web.endpoint.crypto.enabled=true} and Spring Security
  * Web is present on the classpath.

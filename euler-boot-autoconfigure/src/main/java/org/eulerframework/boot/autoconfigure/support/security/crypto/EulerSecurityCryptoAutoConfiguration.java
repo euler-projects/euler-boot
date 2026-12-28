@@ -72,18 +72,17 @@ import java.util.Map;
  *       application supplies its own {@value #CRYPTO_JWK_REPOSITORY_BEAN_NAME}
  *       bean).</li>
  *   <li><b>Data encryption policy</b>: decoupled from {@link JwkRepository};
- *       whenever {@code euler-security-kms}, {@code euler-setting}'s
- *       {@code SettingService} and a {@code JwkManageService} are active, wires
- *       {@code SettingDataEncryptionManageService} with Guava TTL caching and
- *       {@code insert-if-absent} bootstrap seeding of
- *       {@code euler.security.crypto.encryption}.</li>
- *   <li><b>Web administration</b>: when {@code euler-security-kms} is on the
- *       classpath and {@code euler.security.web.endpoint.crypto.enabled=true}
- *       in a Servlet web application, exposes
- *       {@code CryptoKeyManagementController} at {@code <base-path>/keys} and
- *       {@code DataEncryptionManagementController} at
- *       {@code <base-path>/encryption}, protected by
- *       {@code euler.security.web.endpoint.crypto.authorities}.</li>
+ *       whenever {@code euler-setting}'s {@code SettingService} and the
+ *       crypto-dedicated {@value #CRYPTO_JWK_REPOSITORY_BEAN_NAME} bean are
+ *       active (whether backed by built-in JDBC KMS, a custom KMS, or
+ *       {@link InMemoryJwkRepository}), wires
+ *       {@code SettingDataEncryptionManageService} with {@code insert-if-absent}
+ *       bootstrap seeding of {@code euler.security.crypto.encryption}.</li>
+ *   <li><b>Web administration</b>: configured independently in the Servlet web
+ *       layer by {@code EulerSecurityCryptoWebAutoConfiguration}
+ *       ({@code euler.security.web.endpoint.crypto}) and
+ *       {@code EulerSecurityKmsWebAutoConfiguration}
+ *       ({@code euler.security.web.endpoint.kms}).</li>
  * </ul>
  */
 @AutoConfiguration(
@@ -94,17 +93,12 @@ import java.util.Map;
         }
 )
 @ConditionalOnClass(DataCipher.class)
-@EnableConfigurationProperties({
-        EulerSecurityCryptoProperties.class,
-        EulerSecurityCryptoEndpointProperties.class
-})
+@EnableConfigurationProperties(EulerSecurityCryptoProperties.class)
 @Import({
         EulerSecurityCryptoJdbcConfiguration.class,
-        EulerSecurityCryptoSettingConfiguration.class,
-        EulerSecurityCryptoKmsPolicyConfiguration.class,
         EulerSecurityCryptoRepositoryConfiguration.class,
-        EulerSecurityCryptoWebConfiguration.class,
-        EulerSecurityCryptoSecurityConfiguration.class
+        EulerSecurityCryptoSettingConfiguration.class,
+        EulerSecurityCryptoPolicyConfiguration.class
 })
 public class EulerSecurityCryptoAutoConfiguration {
 

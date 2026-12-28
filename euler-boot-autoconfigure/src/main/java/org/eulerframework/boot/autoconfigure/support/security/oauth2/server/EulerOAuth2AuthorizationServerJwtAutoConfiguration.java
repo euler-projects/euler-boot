@@ -17,7 +17,7 @@
 package org.eulerframework.boot.autoconfigure.support.security.oauth2.server;
 
 import com.nimbusds.jose.jwk.source.JWKSource;
-import org.eulerframework.security.jwk.source.ManagedJwkSource;
+import org.eulerframework.security.jwk.source.RepositoryJwkSource;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -35,7 +35,7 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
                 "org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration",
                 "org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsAutoConfiguration"
         })
-@ConditionalOnClass({OAuth2Authorization.class, JWKSource.class, ManagedJwkSource.class})
+@ConditionalOnClass({OAuth2Authorization.class, JWKSource.class, RepositoryJwkSource.class})
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @Import({
         EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class,

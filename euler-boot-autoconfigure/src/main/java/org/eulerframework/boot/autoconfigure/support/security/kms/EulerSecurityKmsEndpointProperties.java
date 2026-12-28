@@ -1,0 +1,100 @@
+/*
+ * Copyright 2013-present the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.eulerframework.boot.autoconfigure.support.security.kms;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Configuration properties for the {@code euler-security-kms} administrative
+ * REST endpoint suite under prefix {@code euler.security.web.endpoint.kms}.
+ *
+ * <p>Governs the KMS administration namespace (for example
+ * {@code <base-path>/keys}, defaulting to {@code /kms/keys}) and
+ * applies a unified authority policy across {@code basePath} and
+ * {@code basePath/**}, completely independent of
+ * {@code euler.security.web.endpoint.crypto}.
+ *
+ * <pre>{@code
+ * euler:
+ *   security:
+ *     web:
+ *       endpoint:
+ *         kms:
+ *           enabled: false
+ *           base-path: /kms
+ *           authorities:
+ *             - root
+ *             - admin
+ * }</pre>
+ */
+@ConfigurationProperties(prefix = EulerSecurityKmsEndpointProperties.PREFIX)
+public class EulerSecurityKmsEndpointProperties {
+
+    public static final String PREFIX = "euler.security.web.endpoint.kms";
+
+    public static final String DEFAULT_BASE_PATH = "/kms";
+
+    public static final List<String> DEFAULT_AUTHORITIES = List.of("root", "admin");
+
+    /**
+     * Whether to expose the KMS administrative REST endpoints (when the
+     * backing {@code JwkManageService} bean is present) and enforce URL-level
+     * authorization on {@link #basePath} and {@code basePath/**}.
+     */
+    private boolean enabled = false;
+
+    /**
+     * Root request path of the KMS administration REST endpoint suite (must
+     * not end with {@code '/'}; sub-resources such as {@code /keys} are mounted
+     * beneath this prefix).
+     */
+    private String basePath = DEFAULT_BASE_PATH;
+
+    /**
+     * Authorities permitted to access any endpoint under {@code basePath} and
+     * {@code basePath/**} when an Euler {@code SecurityFilterChain} is active.
+     * Defaults to {@code ["root", "admin"]}; setting an empty list falls back to
+     * requiring any authenticated user.
+     */
+    private List<String> authorities = new ArrayList<>(DEFAULT_AUTHORITIES);
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public String getBasePath() {
+        return basePath;
+    }
+
+    public void setBasePath(String basePath) {
+        this.basePath = basePath;
+    }
+
+    public List<String> getAuthorities() {
+        return authorities;
+    }
+
+    public void setAuthorities(List<String> authorities) {
+        this.authorities = authorities != null ? new ArrayList<>(authorities) : new ArrayList<>();
+    }
+}

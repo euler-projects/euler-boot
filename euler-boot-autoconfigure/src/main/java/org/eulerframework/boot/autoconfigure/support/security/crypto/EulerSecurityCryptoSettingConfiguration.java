@@ -15,9 +15,9 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
-import org.eulerframework.security.jwk.JwkManageService;
-import org.eulerframework.security.kms.DataEncryptionManageService;
-import org.eulerframework.security.kms.SettingDataEncryptionManageService;
+import org.eulerframework.security.crypto.DataEncryptionManageService;
+import org.eulerframework.security.crypto.SettingDataEncryptionManageService;
+import org.eulerframework.security.jwk.JwkRepository;
 import org.eulerframework.setting.SettingService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -27,11 +27,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Bridges {@code euler-security-kms}'s {@link DataEncryptionManageService} onto
+ * Bridges {@code euler-security-crypto}'s {@link DataEncryptionManageService} onto
  * {@code euler-setting}'s {@link SettingService} whenever both a
  * {@link SettingService} bean and the crypto-dedicated
- * {@value EulerSecurityCryptoAutoConfiguration#CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME}
+ * {@value EulerSecurityCryptoAutoConfiguration#CRYPTO_JWK_REPOSITORY_BEAN_NAME}
  * bean are present.
+ *
+ * <p>Strictly qualified by bean name
+ * {@value EulerSecurityCryptoAutoConfiguration#CRYPTO_JWK_REPOSITORY_BEAN_NAME}
+ * so peer domain repositories (such as OAuth2's {@code oauth2JwkRepository})
+ * never cross-wire into data-encryption policy management.
  *
  * <p>Isolated behind {@code @ConditionalOnClass} so applications that exclude
  * {@code euler-setting} can still load {@link EulerSecurityCryptoAutoConfiguration}
@@ -43,12 +48,12 @@ import org.springframework.context.annotation.Configuration;
 class EulerSecurityCryptoSettingConfiguration {
 
     @Bean
-    @ConditionalOnBean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
+    @ConditionalOnBean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME)
     @ConditionalOnMissingBean(DataEncryptionManageService.class)
     DataEncryptionManageService settingCryptoDataEncryptionManageService(
             SettingService settingService,
-            @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
-            JwkManageService jwkManageService) {
-        return new SettingDataEncryptionManageService(settingService, jwkManageService);
+            @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME)
+            JwkRepository jwkRepository) {
+        return new SettingDataEncryptionManageService(settingService, jwkRepository);
     }
 }

@@ -24,11 +24,11 @@ import java.util.List;
  * Configuration properties for the {@code euler-security-crypto} administrative
  * REST endpoint suite under prefix {@code euler.security.web.endpoint.crypto}.
  *
- * <p>Governs the entire crypto administration namespace (for example
- * {@code <base-path>/keys} for key management as well as subsequent
- * data-encryption settings/status endpoints under {@code <base-path>/...}) and
- * applies a unified authority policy across {@code basePath} and
- * {@code basePath/**}.
+ * <p>Governs the crypto data-encryption administration namespace
+ * ({@code <base-path>/encryption} and future crypto sub-endpoints) and applies
+ * a unified authority policy across {@code basePath} and {@code basePath/**}.
+ * KMS key-management endpoints are configured independently under
+ * {@code euler.security.web.endpoint.kms}.
  *
  * <pre>{@code
  * euler:
@@ -37,7 +37,7 @@ import java.util.List;
  *       endpoint:
  *         crypto:
  *           enabled: false
- *           base-path: /admin/api/crypto
+ *           base-path: /crypto
  *           authorities:
  *             - root
  *             - admin
@@ -48,13 +48,13 @@ public class EulerSecurityCryptoEndpointProperties {
 
     public static final String PREFIX = "euler.security.web.endpoint.crypto";
 
-    public static final String DEFAULT_BASE_PATH = "/admin/api/crypto";
+    public static final String DEFAULT_BASE_PATH = "/crypto";
 
     public static final List<String> DEFAULT_AUTHORITIES = List.of("root", "admin");
 
     /**
-     * Whether to expose the crypto &amp; data-encryption administrative REST
-     * endpoints (when their respective management services are present) and
+     * Whether to expose the crypto data-encryption administrative REST
+     * endpoints (when {@code DataEncryptionManageService} is present) and
      * enforce URL-level authorization on {@link #basePath} and
      * {@code basePath/**}.
      */
@@ -62,8 +62,8 @@ public class EulerSecurityCryptoEndpointProperties {
 
     /**
      * Root request path of the crypto administration REST endpoint suite (must
-     * not end with {@code '/'}; sub-resources such as {@code /keys} are mounted
-     * beneath this prefix).
+     * not end with {@code '/'}; sub-resources such as {@code /encryption} are
+     * mounted beneath this prefix).
      */
     private String basePath = DEFAULT_BASE_PATH;
 
