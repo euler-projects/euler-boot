@@ -28,10 +28,10 @@ import org.springframework.context.annotation.Import;
  * administrative REST endpoints under {@code euler.security.web.endpoint.crypto}.
  *
  * <p>Ordered strictly after {@code EulerSecurityCryptoAutoConfiguration} so
- * {@code DataEncryptionManageService} is already registered before web endpoint
- * conditions are evaluated, and strictly before
- * {@code EulerSecurityWebAutoConfiguration} so URL authorization rules are
- * contributed to the Euler-managed {@code SecurityFilterChain}.
+ * {@code DataEncryptionPolicySource} and {@code cryptoJwkRepository} are
+ * already registered before web endpoint conditions are evaluated, and strictly
+ * before {@code EulerSecurityWebAutoConfiguration} so URL authorization rules
+ * are contributed to the Euler-managed {@code SecurityFilterChain}.
  */
 @AutoConfiguration(
         afterName = {

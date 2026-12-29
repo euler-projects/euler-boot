@@ -15,7 +15,7 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.kms;
 
-import org.eulerframework.security.crypto.KeyMaterialLoader;
+import org.eulerframework.security.crypto.keygen.KeyMaterialLoader;
 import org.eulerframework.security.jwk.InMemoryJwkRepository;
 import org.eulerframework.security.jwk.JwkEntry;
 import org.eulerframework.security.jwk.JwkStatus;

@@ -16,14 +16,14 @@
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
 import com.nimbusds.jose.EncryptionMethod;
-import org.eulerframework.security.crypto.DataCipher;
-import org.eulerframework.security.crypto.DataEncryptionPolicySource;
-import org.eulerframework.security.crypto.DefaultKeyMaterialGenerator;
-import org.eulerframework.security.crypto.DelegatingDataCipher;
-import org.eulerframework.security.crypto.JweDataCipher;
-import org.eulerframework.security.crypto.KeyMaterialGenerator;
-import org.eulerframework.security.crypto.KeyMaterialLoader;
-import org.eulerframework.security.crypto.PlainDataCipher;
+import org.eulerframework.security.crypto.encrypt.DataEncryptor;
+import org.eulerframework.security.crypto.encrypt.DelegatingDataEncryptor;
+import org.eulerframework.security.crypto.encrypt.JweDataEncryptor;
+import org.eulerframework.security.crypto.encrypt.PlainDataEncryptor;
+import org.eulerframework.security.crypto.keygen.DefaultKeyMaterialGenerator;
+import org.eulerframework.security.crypto.keygen.KeyMaterialGenerator;
+import org.eulerframework.security.crypto.keygen.KeyMaterialLoader;
+import org.eulerframework.security.crypto.policy.DataEncryptionPolicySource;
 import org.eulerframework.security.jwk.InMemoryJwkRepository;
 import org.eulerframework.security.jwk.JwkEntry;
 import org.eulerframework.security.jwk.JwkRepository;
@@ -50,7 +50,7 @@ import java.util.Map;
  * <p>Out of the box (when {@code euler-security-crypto} is on the classpath and
  * no {@code euler.security.crypto.*} properties or custom management beans are
  * declared), this configuration defaults to plaintext in-memory mode:
- * {@link InMemoryJwkRepository} and {@link PlainDataCipher} are active while no
+ * {@link InMemoryJwkRepository} and {@link PlainDataEncryptor} are active while no
  * persistent key-management or encryption-policy management beans are created.
  *
  * <p>Bean-driven architectural layout:
@@ -72,12 +72,12 @@ import java.util.Map;
  *       application supplies its own {@value #CRYPTO_JWK_REPOSITORY_BEAN_NAME}
  *       bean).</li>
  *   <li><b>Data encryption policy</b>: decoupled from {@link JwkRepository};
- *       whenever {@code euler-setting}'s {@code SettingService} and the
- *       crypto-dedicated {@value #CRYPTO_JWK_REPOSITORY_BEAN_NAME} bean are
- *       active (whether backed by built-in JDBC KMS, a custom KMS, or
- *       {@link InMemoryJwkRepository}), wires
- *       {@code SettingDataEncryptionManageService} with {@code insert-if-absent}
- *       bootstrap seeding of {@code euler.security.crypto.encryption}.</li>
+ *       whenever a {@code SettingStore} bean is present (e.g.
+ *       {@code JdbcSettingStore}, {@code InMemorySettingStore}, or a custom
+ *       store), wires {@code SettingStoreDataEncryptionPolicySource} directly
+ *       against {@code SettingStore} with {@code insert-if-absent} bootstrap
+ *       seeding of {@code euler.security.crypto.encryption}; otherwise falls
+ *       back to {@code InMemoryDataEncryptionPolicySource}.</li>
  *   <li><b>Web administration</b>: configured independently in the Servlet web
  *       layer by {@code EulerSecurityCryptoWebAutoConfiguration}
  *       ({@code euler.security.web.endpoint.crypto}) and
@@ -92,12 +92,11 @@ import java.util.Map;
                 "org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsAutoConfiguration"
         }
 )
-@ConditionalOnClass(DataCipher.class)
+@ConditionalOnClass(DataEncryptor.class)
 @EnableConfigurationProperties(EulerSecurityCryptoProperties.class)
 @Import({
         EulerSecurityCryptoJdbcConfiguration.class,
         EulerSecurityCryptoRepositoryConfiguration.class,
-        EulerSecurityCryptoSettingConfiguration.class,
         EulerSecurityCryptoPolicyConfiguration.class
 })
 public class EulerSecurityCryptoAutoConfiguration {
@@ -114,16 +113,16 @@ public class EulerSecurityCryptoAutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean(DataCipher.class)
-    public DataCipher cryptoDataCipher(
+    @ConditionalOnMissingBean(DataEncryptor.class)
+    public DataEncryptor cryptoDataEncryptor(
             DataEncryptionPolicySource policySource,
             @Qualifier(CRYPTO_JWK_REPOSITORY_BEAN_NAME) JwkRepository jwkRepository) {
-        Map<String, DataCipher> ciphers = new LinkedHashMap<>();
-        ciphers.put(PlainDataCipher.ALGORITHM, new PlainDataCipher());
-        for (EncryptionMethod method : JweDataCipher.SUPPORTED_ENCRYPTION_METHODS) {
-            ciphers.put(method.getName(), new JweDataCipher(method, jwkRepository));
+        Map<String, DataEncryptor> encryptors = new LinkedHashMap<>();
+        encryptors.put(PlainDataEncryptor.ALGORITHM, new PlainDataEncryptor());
+        for (EncryptionMethod method : JweDataEncryptor.SUPPORTED_ENCRYPTION_METHODS) {
+            encryptors.put(method.getName(), new JweDataEncryptor(method, jwkRepository));
         }
-        return new DelegatingDataCipher(policySource, ciphers, jwkRepository);
+        return new DelegatingDataEncryptor(policySource, encryptors, jwkRepository);
     }
 
     static List<JwkEntry> parseConfiguredKeyEntries(

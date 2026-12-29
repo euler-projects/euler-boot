@@ -17,8 +17,8 @@ package org.eulerframework.boot.autoconfigure.support.security.kms.servlet;
 
 import org.eulerframework.boot.autoconfigure.support.security.crypto.EulerSecurityCryptoAutoConfiguration;
 import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsEndpointProperties;
-import org.eulerframework.security.crypto.DefaultKeyMaterialGenerator;
-import org.eulerframework.security.crypto.KeyMaterialGenerator;
+import org.eulerframework.security.crypto.keygen.DefaultKeyMaterialGenerator;
+import org.eulerframework.security.crypto.keygen.KeyMaterialGenerator;
 import org.eulerframework.security.jwk.JwkManageService;
 import org.eulerframework.security.kms.web.servlet.KmsKeyManagementEndpoint;
 import org.springframework.beans.factory.ObjectProvider;

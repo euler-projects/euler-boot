@@ -31,7 +31,8 @@ import java.util.List;
  * Contributes URL-level authorization rules for the
  * {@code euler.security.web.endpoint.crypto} administrative endpoint namespace
  * ({@code <base-path>} and {@code <base-path>/**}, covering
- * {@code /encryption} and future crypto sub-endpoints) to Euler-managed
+ * {@code /encryption-policy}, {@code /encryption-algorithms},
+ * {@code /encryption-keys}, and future crypto endpoints) to Euler-managed
  * {@code SecurityFilterChain} beans whenever
  * {@code euler.security.web.endpoint.crypto.enabled=true} and Spring Security
  * Web is present on the classpath.

@@ -70,9 +70,9 @@ public class EulerSecurityCryptoProperties {
 
     /**
      * Default data-encryption policy configuration. Defaults to
-     * {@code enabled = false} (plaintext mode via {@code PlainDataCipher}) so
+     * {@code enabled = false} (plaintext mode via {@code PlainDataEncryptor}) so
      * unconfigured applications start without requiring keys or encryption
-     * tables. When a {@code DataEncryptionManageService} bean is active and
+     * tables. When a {@code SettingStore} bean is active and
      * {@code enabled = true}, serves as an {@code insert-if-absent} bootstrap
      * seed.
      */
@@ -98,7 +98,7 @@ public class EulerSecurityCryptoProperties {
         /**
          * Optional Guava {@code expireAfterWrite} TTL override for the crypto
          * {@code ManagedJwkRepository} and
-         * {@code ManagedDataEncryptionPolicySource}. When unset, inherits
+         * {@code SettingStoreDataEncryptionPolicySource}. When unset, inherits
          * {@code euler.security.kms.cache-ttl} (default 5s).
          */
         private Duration cacheTtl;

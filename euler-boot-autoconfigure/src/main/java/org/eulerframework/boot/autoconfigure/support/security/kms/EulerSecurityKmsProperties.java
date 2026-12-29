@@ -60,7 +60,7 @@ public class EulerSecurityKmsProperties {
     /**
      * Default Guava {@code expireAfterWrite} TTL inherited by
      * {@code ManagedJwkRepository} and
-     * {@code ManagedDataEncryptionPolicySource} unless overridden by a domain
+     * {@code SettingStoreDataEncryptionPolicySource} unless overridden by a domain
      * keystore's own {@code cache-ttl}.
      */
     private Duration cacheTtl = DEFAULT_CACHE_TTL;

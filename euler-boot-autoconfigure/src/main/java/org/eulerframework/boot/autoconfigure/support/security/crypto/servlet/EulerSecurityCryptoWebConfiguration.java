@@ -15,9 +15,12 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.crypto.servlet;
 
+import org.eulerframework.boot.autoconfigure.support.security.crypto.EulerSecurityCryptoAutoConfiguration;
 import org.eulerframework.boot.autoconfigure.support.security.crypto.EulerSecurityCryptoEndpointProperties;
-import org.eulerframework.security.crypto.DataEncryptionManageService;
+import org.eulerframework.security.crypto.policy.DataEncryptionPolicySource;
 import org.eulerframework.security.crypto.web.servlet.DataEncryptionManagementEndpoint;
+import org.eulerframework.security.jwk.JwkRepository;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -30,29 +33,34 @@ import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
 
 /**
- * Servlet web auto-configuration for the {@code euler.security.web.endpoint.crypto}
- * administrative REST endpoint suite.
+ * Servlet web auto-configuration for the
+ * {@code euler.security.web.endpoint.crypto} administrative REST endpoint
+ * suite.
  *
  * <p>Mounts {@link DataEncryptionManagementEndpoint} as a functional WebMVC
- * {@link RouterFunction} under {@code <base-path>/encryption} (default
- * {@code /crypto/encryption}) whenever a
- * {@link DataEncryptionManageService} bean is present, regardless of which KMS
- * implementation supplies the keys.
+ * {@link RouterFunction} under {@code <base-path>} (default {@code /crypto},
+ * exposing {@code /encryption-policy}, {@code /encryption-algorithms}, and
+ * {@code /encryption-keys}) whenever both a {@link DataEncryptionPolicySource}
+ * bean and the crypto-dedicated {@code cryptoJwkRepository} bean are present,
+ * regardless of which KMS or setting store implementation is active.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass({DispatcherServlet.class, RouterFunction.class, DataEncryptionManagementEndpoint.class})
 @ConditionalOnProperty(prefix = EulerSecurityCryptoEndpointProperties.PREFIX, name = "enabled", havingValue = "true")
+@ConditionalOnBean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME)
 class EulerSecurityCryptoWebConfiguration {
 
     static final String DATA_ENCRYPTION_ROUTER_FUNCTION_BEAN_NAME = "dataEncryptionManagementRouterFunction";
 
     @Bean
-    @ConditionalOnBean(DataEncryptionManageService.class)
+    @ConditionalOnBean(DataEncryptionPolicySource.class)
     @ConditionalOnMissingBean(DataEncryptionManagementEndpoint.class)
     DataEncryptionManagementEndpoint dataEncryptionManagementEndpoint(
-            DataEncryptionManageService dataEncryptionManageService) {
-        return new DataEncryptionManagementEndpoint(dataEncryptionManageService);
+            DataEncryptionPolicySource policySource,
+            @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME)
+            JwkRepository jwkRepository) {
+        return new DataEncryptionManagementEndpoint(policySource, jwkRepository);
     }
 
     @Bean(name = DATA_ENCRYPTION_ROUTER_FUNCTION_BEAN_NAME)
@@ -63,9 +71,6 @@ class EulerSecurityCryptoWebConfiguration {
             EulerSecurityCryptoEndpointProperties endpointProperties) {
         String normalizedBasePath = EulerSecurityCryptoSecurityConfiguration.normalizeBasePath(
                 endpointProperties.getBasePath());
-        String mountPath = "/".equals(normalizedBasePath)
-                ? "/encryption"
-                : normalizedBasePath + "/encryption";
-        return endpoint.routerFunction(mountPath);
+        return endpoint.routerFunction(normalizedBasePath);
     }
 }

@@ -24,11 +24,12 @@ import java.util.List;
  * Configuration properties for the {@code euler-security-crypto} administrative
  * REST endpoint suite under prefix {@code euler.security.web.endpoint.crypto}.
  *
- * <p>Governs the crypto data-encryption administration namespace
- * ({@code <base-path>/encryption} and future crypto sub-endpoints) and applies
- * a unified authority policy across {@code basePath} and {@code basePath/**}.
- * KMS key-management endpoints are configured independently under
- * {@code euler.security.web.endpoint.kms}.
+ * <p>Governs the root namespace for all current and future
+ * {@code euler-security-crypto} endpoints ({@code <base-path>/encryption-policy},
+ * {@code <base-path>/encryption-algorithms}, {@code <base-path>/encryption-keys},
+ * defaulting to {@code /crypto/...}) and applies a unified authority policy
+ * across {@code basePath} and {@code basePath/**}. KMS key-management endpoints
+ * are configured independently under {@code euler.security.web.endpoint.kms}.
  *
  * <pre>{@code
  * euler:
@@ -53,17 +54,18 @@ public class EulerSecurityCryptoEndpointProperties {
     public static final List<String> DEFAULT_AUTHORITIES = List.of("root", "admin");
 
     /**
-     * Whether to expose the crypto data-encryption administrative REST
-     * endpoints (when {@code DataEncryptionManageService} is present) and
-     * enforce URL-level authorization on {@link #basePath} and
+     * Whether to expose the crypto administrative REST endpoints (when
+     * {@code DataEncryptionPolicySource} and {@code cryptoJwkRepository} are
+     * present) and enforce URL-level authorization on {@link #basePath} and
      * {@code basePath/**}.
      */
     private boolean enabled = false;
 
     /**
      * Root request path of the crypto administration REST endpoint suite (must
-     * not end with {@code '/'}; sub-resources such as {@code /encryption} are
-     * mounted beneath this prefix).
+     * not end with {@code '/'}; sub-resources such as {@code /encryption-policy},
+     * {@code /encryption-algorithms}, and {@code /encryption-keys} are mounted
+     * beneath this prefix).
      */
     private String basePath = DEFAULT_BASE_PATH;
 

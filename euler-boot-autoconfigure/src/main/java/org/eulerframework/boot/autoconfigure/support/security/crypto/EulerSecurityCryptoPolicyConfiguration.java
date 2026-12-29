@@ -17,13 +17,16 @@ package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
 import com.nimbusds.jose.EncryptionMethod;
 import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsProperties;
-import org.eulerframework.security.crypto.DataEncryptionManageService;
-import org.eulerframework.security.crypto.DataEncryptionPolicySource;
-import org.eulerframework.security.crypto.DataEncryptionSpec;
-import org.eulerframework.security.crypto.JweDataCipher;
-import org.eulerframework.security.jwk.JwkEntry;
+import org.eulerframework.boot.autoconfigure.support.setting.EulerSettingProperties;
+import org.eulerframework.security.crypto.encrypt.JweDataEncryptor;
+import org.eulerframework.security.crypto.policy.DataEncryptionPolicy;
+import org.eulerframework.security.crypto.policy.DataEncryptionPolicySource;
+import org.eulerframework.security.crypto.policy.InMemoryDataEncryptionPolicySource;
+import org.eulerframework.security.crypto.policy.SettingStoreDataEncryptionPolicySource;
 import org.eulerframework.security.jwk.JwkMetadata;
 import org.eulerframework.security.jwk.JwkRepository;
+import org.eulerframework.security.jwk.JwkStatus;
+import org.eulerframework.setting.SettingStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -39,57 +42,77 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Auto-configuration for {@link DataEncryptionPolicySource}:
+ * Bean-driven auto-configuration for {@link DataEncryptionPolicySource}:
  * <ul>
- *   <li>When a {@link DataEncryptionManageService} bean is active (whether
- *       backed by {@code euler-setting} or a custom implementation), adapts it
- *       via {@link DataEncryptionManageService#toPolicySource(DataEncryptionSpec, Duration)}.</li>
- *   <li>Otherwise, falls back to a static in-memory policy resolved directly
- *       from {@code euler.security.crypto.encryption} and the crypto-dedicated
- *       {@value EulerSecurityCryptoAutoConfiguration#CRYPTO_JWK_REPOSITORY_BEAN_NAME}
- *       bean.</li>
+ *   <li>If the application declares its own {@link DataEncryptionPolicySource}
+ *       bean, both built-in defaults back off.</li>
+ *   <li>Otherwise, when {@code euler-setting} is on the classpath and a
+ *       {@link SettingStore} bean is present, wires
+ *       {@link SettingStoreDataEncryptionPolicySource} directly against
+ *       {@link SettingStore} (with {@code insert-if-absent} seeding of
+ *       {@code euler.security.crypto.encryption}).</li>
+ *   <li>Otherwise, falls back to {@link InMemoryDataEncryptionPolicySource}.</li>
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnClass(DataEncryptionManageService.class)
 class EulerSecurityCryptoPolicyConfiguration {
 
-    private static final Set<String> SUPPORTED_JWE_ALGS = JweDataCipher.SUPPORTED_ENCRYPTION_METHODS.stream()
+    private static final Set<String> SUPPORTED_JWE_ALGS = JweDataEncryptor.SUPPORTED_ENCRYPTION_METHODS.stream()
             .map(m -> m.getName().toUpperCase(Locale.ROOT))
             .collect(Collectors.toUnmodifiableSet());
 
-    @Bean
-    @ConditionalOnMissingBean(DataEncryptionPolicySource.class)
-    @ConditionalOnBean(DataEncryptionManageService.class)
-    DataEncryptionPolicySource managedCryptoDataEncryptionPolicySource(
-            DataEncryptionManageService dataEncryptionManageService,
-            @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME)
-            JwkRepository jwkRepository,
-            EulerSecurityCryptoProperties properties,
-            ObjectProvider<EulerSecurityKmsProperties> kmsPropertiesProvider) {
-        // JwkRepository parameter guarantees bootstrap key seeding finishes before encryption policy seeding
-        DataEncryptionSpec initialSpec = resolveInitialManagedSpec(properties.getEncryption(), jwkRepository);
-        Duration cacheTtl = EulerSecurityKmsProperties.resolveCacheTtl(
-                properties.getJwk().getCacheTtl(),
-                kmsPropertiesProvider.getIfAvailable());
-        return dataEncryptionManageService.toPolicySource(initialSpec, cacheTtl);
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass({SettingStore.class, SettingStoreDataEncryptionPolicySource.class})
+    static class SettingStorePolicyConfiguration {
+
+        @Bean
+        @ConditionalOnBean(SettingStore.class)
+        @ConditionalOnMissingBean(DataEncryptionPolicySource.class)
+        DataEncryptionPolicySource settingStoreCryptoDataEncryptionPolicySource(
+                SettingStore settingStore,
+                @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME)
+                JwkRepository jwkRepository,
+                EulerSecurityCryptoProperties properties,
+                ObjectProvider<EulerSettingProperties> settingPropertiesProvider,
+                ObjectProvider<EulerSecurityKmsProperties> kmsPropertiesProvider) {
+            // JwkRepository parameter guarantees bootstrap key seeding finishes before encryption policy seeding
+            Duration cacheTtl = resolveCacheTtl(
+                    properties, settingPropertiesProvider.getIfAvailable(), kmsPropertiesProvider.getIfAvailable());
+            SettingStoreDataEncryptionPolicySource policySource =
+                    new SettingStoreDataEncryptionPolicySource(settingStore, cacheTtl);
+            DataEncryptionPolicy initialPolicy = resolveInitialPolicy(properties.getEncryption(), jwkRepository);
+            if (initialPolicy.enabled()) {
+                policySource.initializeIfAbsent(initialPolicy);
+            }
+            return policySource;
+        }
+
+        private static Duration resolveCacheTtl(EulerSecurityCryptoProperties cryptoProperties,
+                                                EulerSettingProperties settingProperties,
+                                                EulerSecurityKmsProperties kmsProperties) {
+            if (settingProperties != null && settingProperties.getCacheTtl() != null) {
+                return settingProperties.getCacheTtl();
+            }
+            return EulerSecurityKmsProperties.resolveCacheTtl(
+                    cryptoProperties.getJwk().getCacheTtl(), kmsProperties);
+        }
     }
 
     @Bean
-    @ConditionalOnMissingBean({DataEncryptionPolicySource.class, DataEncryptionManageService.class})
+    @ConditionalOnMissingBean(DataEncryptionPolicySource.class)
     DataEncryptionPolicySource inMemoryCryptoDataEncryptionPolicySource(
             @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME)
             JwkRepository jwkRepository,
             EulerSecurityCryptoProperties properties) {
-        DataEncryptionSpec spec = resolveInMemorySpec(properties.getEncryption(), jwkRepository);
-        return () -> spec;
+        DataEncryptionPolicy initialPolicy = resolveInitialPolicy(properties.getEncryption(), jwkRepository);
+        return new InMemoryDataEncryptionPolicySource(initialPolicy);
     }
 
-    private static DataEncryptionSpec resolveInitialManagedSpec(
+    private static DataEncryptionPolicy resolveInitialPolicy(
             EulerSecurityCryptoProperties.Encryption encryption,
             JwkRepository jwkRepository) {
         if (!encryption.isEnabled()) {
-            return DataEncryptionSpec.DISABLED;
+            return DataEncryptionPolicy.DISABLED;
         }
         String kid = encryption.getKid();
         if (!StringUtils.hasText(kid)) {
@@ -97,40 +120,27 @@ class EulerSecurityCryptoPolicyConfiguration {
                     + ".encryption.kid is required when " + EulerSecurityCryptoProperties.PREFIX
                     + ".encryption.enabled=true");
         }
-        String configuredAlg = encryption.getAlg();
-        if (StringUtils.hasText(configuredAlg)) {
-            return DataEncryptionSpec.enabled(configuredAlg, kid);
-        }
+        // Fail fast at startup if the configured kid does not exist, is not ACTIVE, or uses an unsupported algorithm
         JwkMetadata key = jwkRepository.getMetadata(kid);
-        if (key != null && StringUtils.hasText(key.getAlg())) {
-            return DataEncryptionSpec.enabled(key.getAlg(), kid);
+        if (key == null) {
+            throw new IllegalStateException("No key registered with kid '" + kid + "'");
         }
-        JwkEntry entry = jwkRepository.getJwk(kid);
-        return DataEncryptionSpec.enabled(entry.alg(), entry.kid());
-    }
-
-    private static DataEncryptionSpec resolveInMemorySpec(
-            EulerSecurityCryptoProperties.Encryption encryption,
-            JwkRepository jwkRepository) {
-        if (!encryption.isEnabled()) {
-            return DataEncryptionSpec.DISABLED;
-        }
-        String kid = encryption.getKid();
-        if (!StringUtils.hasText(kid)) {
-            throw new IllegalStateException(EulerSecurityCryptoProperties.PREFIX
-                    + ".encryption.kid is required when " + EulerSecurityCryptoProperties.PREFIX
-                    + ".encryption.enabled=true");
-        }
-        // Fail fast at startup if the configured kid does not exist or is not ACTIVE
-        JwkEntry entry = jwkRepository.getJwk(kid);
-        if (!entry.isActive()) {
-            throw new IllegalStateException("Key '" + kid + "' has status " + entry.status()
+        if (key.getStatus() != JwkStatus.ACTIVE) {
+            throw new IllegalStateException("Key '" + kid + "' has status " + key.getStatus()
                     + " and cannot be used as active data-encryption key");
         }
-        String keyAlg = entry.alg().toUpperCase(Locale.ROOT);
+        if (Boolean.FALSE.equals(key.getHasPrivate())) {
+            throw new IllegalStateException("Key '" + kid
+                    + "' does not contain secret key material and cannot be used as active data-encryption key");
+        }
+        String rawAlg = key.getAlg();
+        if (!StringUtils.hasText(rawAlg)) {
+            throw new IllegalStateException("Key '" + kid + "' has no algorithm metadata");
+        }
+        String keyAlg = rawAlg.toUpperCase(Locale.ROOT);
         if (!SUPPORTED_JWE_ALGS.contains(keyAlg)) {
             throw new IllegalStateException("Key '" + kid + "' uses unsupported data-encryption algorithm '"
-                    + keyAlg + "'; supported: " + JweDataCipher.SUPPORTED_ENCRYPTION_METHODS.stream()
+                    + keyAlg + "'; supported: " + JweDataEncryptor.SUPPORTED_ENCRYPTION_METHODS.stream()
                     .map(EncryptionMethod::getName).toList());
         }
         if (StringUtils.hasText(encryption.getAlg())
@@ -139,6 +149,6 @@ class EulerSecurityCryptoPolicyConfiguration {
                     + ".encryption.alg '" + encryption.getAlg() + "' does not match key '"
                     + kid + "' algorithm '" + keyAlg + "'");
         }
-        return DataEncryptionSpec.enabled(keyAlg, entry.kid());
+        return DataEncryptionPolicy.enabled(keyAlg, kid);
     }
 }
