@@ -17,11 +17,8 @@ package org.eulerframework.boot.autoconfigure.support.security.kms.servlet;
 
 import org.eulerframework.boot.autoconfigure.support.security.crypto.EulerSecurityCryptoAutoConfiguration;
 import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsEndpointProperties;
-import org.eulerframework.security.crypto.keygen.DefaultKeyMaterialGenerator;
-import org.eulerframework.security.crypto.keygen.KeyMaterialGenerator;
 import org.eulerframework.security.jwk.JwkManageService;
-import org.eulerframework.security.kms.web.servlet.KmsKeyManagementEndpoint;
-import org.springframework.beans.factory.ObjectProvider;
+import org.eulerframework.security.jwk.web.servlet.JwkManagementEndpoint;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -38,36 +35,36 @@ import org.springframework.web.servlet.function.ServerResponse;
  * Servlet web auto-configuration for the {@code euler.security.web.endpoint.kms}
  * administrative REST endpoint suite.
  *
- * <p>Mounts {@link KmsKeyManagementEndpoint} as a functional WebMVC
- * {@link RouterFunction} under {@code <base-path>/keys} (default
- * {@code /kms/keys}) whenever {@code euler-security-kms} is on the
- * classpath and the {@code cryptoJwkManageService} bean is present.
+ * <p>Mounts a dedicated {@link JwkManagementEndpoint} (bean name
+ * {@value #KMS_KEY_MANAGEMENT_ENDPOINT_BEAN_NAME}, keeping it isolated from
+ * any additional {@link JwkManagementEndpoint} instances bound to other
+ * keystores) as a functional WebMVC {@link RouterFunction} under
+ * {@code <base-path>/keys} (default {@code /kms/keys}) whenever the
+ * {@code cryptoJwkManageService} bean is present.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@ConditionalOnClass({DispatcherServlet.class, RouterFunction.class, KmsKeyManagementEndpoint.class})
+@ConditionalOnClass({DispatcherServlet.class, RouterFunction.class, JwkManagementEndpoint.class})
 @ConditionalOnProperty(prefix = EulerSecurityKmsEndpointProperties.PREFIX, name = "enabled", havingValue = "true")
 class EulerSecurityKmsWebConfiguration {
 
+    static final String KMS_KEY_MANAGEMENT_ENDPOINT_BEAN_NAME = "kmsKeyManagementEndpoint";
     static final String KMS_KEY_ROUTER_FUNCTION_BEAN_NAME = "kmsKeyManagementRouterFunction";
 
-    @Bean
+    @Bean(name = KMS_KEY_MANAGEMENT_ENDPOINT_BEAN_NAME)
     @ConditionalOnBean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
-    @ConditionalOnMissingBean(KmsKeyManagementEndpoint.class)
-    KmsKeyManagementEndpoint kmsKeyManagementEndpoint(
+    @ConditionalOnMissingBean(name = KMS_KEY_MANAGEMENT_ENDPOINT_BEAN_NAME)
+    JwkManagementEndpoint kmsKeyManagementEndpoint(
             @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
-            JwkManageService jwkManageService,
-            ObjectProvider<KeyMaterialGenerator> keyMaterialGeneratorProvider) {
-        return new KmsKeyManagementEndpoint(
-                jwkManageService,
-                keyMaterialGeneratorProvider.getIfAvailable(DefaultKeyMaterialGenerator::new));
+            JwkManageService jwkManageService) {
+        return new JwkManagementEndpoint(jwkManageService);
     }
 
     @Bean(name = KMS_KEY_ROUTER_FUNCTION_BEAN_NAME)
-    @ConditionalOnBean(KmsKeyManagementEndpoint.class)
+    @ConditionalOnBean(name = KMS_KEY_MANAGEMENT_ENDPOINT_BEAN_NAME)
     @ConditionalOnMissingBean(name = KMS_KEY_ROUTER_FUNCTION_BEAN_NAME)
     RouterFunction<ServerResponse> kmsKeyManagementRouterFunction(
-            KmsKeyManagementEndpoint endpoint,
+            @Qualifier(KMS_KEY_MANAGEMENT_ENDPOINT_BEAN_NAME) JwkManagementEndpoint endpoint,
             EulerSecurityKmsEndpointProperties endpointProperties) {
         String normalizedBasePath = EulerSecurityKmsSecurityConfiguration.normalizeBasePath(
                 endpointProperties.getBasePath());

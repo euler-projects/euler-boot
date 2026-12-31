@@ -16,7 +16,7 @@
 package org.eulerframework.boot.autoconfigure.support.security.kms.servlet;
 
 import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsEndpointProperties;
-import org.eulerframework.security.kms.web.servlet.KmsKeyManagementEndpoint;
+import org.eulerframework.security.jwk.web.servlet.JwkManagementEndpoint;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -44,7 +44,7 @@ import org.springframework.context.annotation.Import;
         }
 )
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@ConditionalOnClass(KmsKeyManagementEndpoint.class)
+@ConditionalOnClass(JwkManagementEndpoint.class)
 @EnableConfigurationProperties(EulerSecurityKmsEndpointProperties.class)
 @Import({
         EulerSecurityKmsWebConfiguration.class,

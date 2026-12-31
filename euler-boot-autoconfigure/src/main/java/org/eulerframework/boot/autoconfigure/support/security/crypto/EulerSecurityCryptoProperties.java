@@ -70,7 +70,7 @@ public class EulerSecurityCryptoProperties {
 
     /**
      * Default data-encryption policy configuration. Defaults to
-     * {@code enabled = false} (plaintext mode via {@code PlainDataEncryptor}) so
+     * {@code enabled = false} (plaintext mode via {@code PlainJoseTextEncryptor}) so
      * unconfigured applications start without requiring keys or encryption
      * tables. When a {@code SettingStore} bean is active and
      * {@code enabled = true}, serves as an {@code insert-if-absent} bootstrap

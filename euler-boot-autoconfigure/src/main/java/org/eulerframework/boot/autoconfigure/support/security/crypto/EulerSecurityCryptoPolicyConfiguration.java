@@ -18,7 +18,7 @@ package org.eulerframework.boot.autoconfigure.support.security.crypto;
 import com.nimbusds.jose.EncryptionMethod;
 import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsProperties;
 import org.eulerframework.boot.autoconfigure.support.setting.EulerSettingProperties;
-import org.eulerframework.security.crypto.encrypt.JweDataEncryptor;
+import org.eulerframework.security.crypto.encrypt.JweTextEncryptor;
 import org.eulerframework.security.crypto.policy.DataEncryptionPolicy;
 import org.eulerframework.security.crypto.policy.DataEncryptionPolicySource;
 import org.eulerframework.security.crypto.policy.InMemoryDataEncryptionPolicySource;
@@ -57,7 +57,7 @@ import java.util.stream.Collectors;
 @Configuration(proxyBeanMethods = false)
 class EulerSecurityCryptoPolicyConfiguration {
 
-    private static final Set<String> SUPPORTED_JWE_ALGS = JweDataEncryptor.SUPPORTED_ENCRYPTION_METHODS.stream()
+    private static final Set<String> SUPPORTED_JWE_ALGS = JweTextEncryptor.SUPPORTED_ENCRYPTION_METHODS.stream()
             .map(m -> m.getName().toUpperCase(Locale.ROOT))
             .collect(Collectors.toUnmodifiableSet());
 
@@ -140,7 +140,7 @@ class EulerSecurityCryptoPolicyConfiguration {
         String keyAlg = rawAlg.toUpperCase(Locale.ROOT);
         if (!SUPPORTED_JWE_ALGS.contains(keyAlg)) {
             throw new IllegalStateException("Key '" + kid + "' uses unsupported data-encryption algorithm '"
-                    + keyAlg + "'; supported: " + JweDataEncryptor.SUPPORTED_ENCRYPTION_METHODS.stream()
+                    + keyAlg + "'; supported: " + JweTextEncryptor.SUPPORTED_ENCRYPTION_METHODS.stream()
                     .map(EncryptionMethod::getName).toList());
         }
         if (StringUtils.hasText(encryption.getAlg())

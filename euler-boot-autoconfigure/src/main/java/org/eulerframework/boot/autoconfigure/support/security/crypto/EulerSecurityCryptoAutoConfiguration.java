@@ -16,12 +16,9 @@
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
 import com.nimbusds.jose.EncryptionMethod;
-import org.eulerframework.security.crypto.encrypt.DataEncryptor;
-import org.eulerframework.security.crypto.encrypt.DelegatingDataEncryptor;
-import org.eulerframework.security.crypto.encrypt.JweDataEncryptor;
-import org.eulerframework.security.crypto.encrypt.PlainDataEncryptor;
-import org.eulerframework.security.crypto.keygen.DefaultKeyMaterialGenerator;
-import org.eulerframework.security.crypto.keygen.KeyMaterialGenerator;
+import org.eulerframework.security.crypto.encrypt.DelegatingTextEncryptor;
+import org.eulerframework.security.crypto.encrypt.JweTextEncryptor;
+import org.eulerframework.security.crypto.encrypt.PlainJoseTextEncryptor;
 import org.eulerframework.security.crypto.keygen.KeyMaterialLoader;
 import org.eulerframework.security.crypto.policy.DataEncryptionPolicySource;
 import org.eulerframework.security.jwk.InMemoryJwkRepository;
@@ -35,6 +32,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ResourceLoader;
+import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
@@ -50,7 +48,7 @@ import java.util.Map;
  * <p>Out of the box (when {@code euler-security-crypto} is on the classpath and
  * no {@code euler.security.crypto.*} properties or custom management beans are
  * declared), this configuration defaults to plaintext in-memory mode:
- * {@link InMemoryJwkRepository} and {@link PlainDataEncryptor} are active while no
+ * {@link InMemoryJwkRepository} and {@link PlainJoseTextEncryptor} are active while no
  * persistent key-management or encryption-policy management beans are created.
  *
  * <p>Bean-driven architectural layout:
@@ -92,7 +90,7 @@ import java.util.Map;
                 "org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsAutoConfiguration"
         }
 )
-@ConditionalOnClass(DataEncryptor.class)
+@ConditionalOnClass({TextEncryptor.class, DelegatingTextEncryptor.class})
 @EnableConfigurationProperties(EulerSecurityCryptoProperties.class)
 @Import({
         EulerSecurityCryptoJdbcConfiguration.class,
@@ -103,26 +101,21 @@ public class EulerSecurityCryptoAutoConfiguration {
 
     public static final String CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME = "cryptoJwkManageService";
     public static final String CRYPTO_JWK_REPOSITORY_BEAN_NAME = "cryptoJwkRepository";
+    public static final String CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME = "cryptoTextEncryptor";
 
     private static final String JWK_KEYS_PREFIX = EulerSecurityCryptoProperties.PREFIX + ".jwk.keys";
 
-    @Bean
-    @ConditionalOnMissingBean
-    public KeyMaterialGenerator cryptoKeyMaterialGenerator() {
-        return new DefaultKeyMaterialGenerator();
-    }
-
-    @Bean
-    @ConditionalOnMissingBean(DataEncryptor.class)
-    public DataEncryptor cryptoDataEncryptor(
+    @Bean(name = CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME)
+    @ConditionalOnMissingBean(name = CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME)
+    public TextEncryptor cryptoTextEncryptor(
             DataEncryptionPolicySource policySource,
             @Qualifier(CRYPTO_JWK_REPOSITORY_BEAN_NAME) JwkRepository jwkRepository) {
-        Map<String, DataEncryptor> encryptors = new LinkedHashMap<>();
-        encryptors.put(PlainDataEncryptor.ALGORITHM, new PlainDataEncryptor());
-        for (EncryptionMethod method : JweDataEncryptor.SUPPORTED_ENCRYPTION_METHODS) {
-            encryptors.put(method.getName(), new JweDataEncryptor(method, jwkRepository));
+        Map<String, TextEncryptor> encryptors = new LinkedHashMap<>();
+        encryptors.put(PlainJoseTextEncryptor.ALGORITHM, new PlainJoseTextEncryptor());
+        for (EncryptionMethod method : JweTextEncryptor.SUPPORTED_ENCRYPTION_METHODS) {
+            encryptors.put(method.getName(), new JweTextEncryptor(method, jwkRepository));
         }
-        return new DelegatingDataEncryptor(policySource, encryptors, jwkRepository);
+        return new DelegatingTextEncryptor(policySource, encryptors, jwkRepository);
     }
 
     static List<JwkEntry> parseConfiguredKeyEntries(

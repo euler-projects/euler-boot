@@ -15,6 +15,7 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
+import com.nimbusds.jose.EncryptionMethod;
 import com.nimbusds.jose.JWEObject;
 import com.nimbusds.jose.PlainObject;
 import com.nimbusds.jose.jwk.JWK;
@@ -32,8 +33,6 @@ import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityK
 import org.eulerframework.boot.autoconfigure.support.security.kms.servlet.EulerSecurityKmsWebAutoConfiguration;
 import org.eulerframework.boot.autoconfigure.support.security.oauth2.server.EulerOAuth2AuthorizationServerJwkConfiguration;
 import org.eulerframework.boot.autoconfigure.support.setting.EulerSettingAutoConfiguration;
-import org.eulerframework.security.crypto.encrypt.DataEncryptor;
-import org.eulerframework.security.crypto.encrypt.JweDataEncryptor;
 import org.eulerframework.security.crypto.policy.DataEncryptionPolicySource;
 import org.eulerframework.security.crypto.policy.InMemoryDataEncryptionPolicySource;
 import org.eulerframework.security.crypto.policy.SettingStoreDataEncryptionPolicySource;
@@ -46,9 +45,9 @@ import org.eulerframework.security.jwk.JwkMetadata;
 import org.eulerframework.security.jwk.JwkRepository;
 import org.eulerframework.security.jwk.JwkStatus;
 import org.eulerframework.security.jwk.ManagedJwkRepository;
+import org.eulerframework.security.jwk.web.servlet.JwkManagementEndpoint;
 import org.eulerframework.security.kms.JdbcJwkManageService;
 import org.eulerframework.security.kms.JwkProtector;
-import org.eulerframework.security.kms.web.servlet.KmsKeyManagementEndpoint;
 import org.eulerframework.setting.InMemorySettingStore;
 import org.eulerframework.setting.JdbcSettingStore;
 import org.eulerframework.setting.SettingService;
@@ -71,6 +70,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.transaction.support.TransactionOperations;
@@ -105,7 +105,9 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertTrue(ctx.getBean(DataEncryptionPolicySource.class) instanceof InMemoryDataEncryptionPolicySource);
             assertFalse(ctx.getBean(DataEncryptionPolicySource.class).getPolicy().enabled());
 
-            DataEncryptor cipher = ctx.getBean(DataEncryptor.class);
+            TextEncryptor cipher = ctx.getBean(
+                    EulerSecurityCryptoAutoConfiguration.CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME,
+                    TextEncryptor.class);
             String plainJose = cipher.encrypt("default-plaintext");
             assertNotNull(PlainObject.parse(plainJose));
             assertEquals("default-plaintext", cipher.decrypt(plainJose));
@@ -117,10 +119,10 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "euler.security.crypto.jwk.keys.old.kid", "k0",
-                    "euler.security.crypto.jwk.keys.old.alg", JweDataEncryptor.DEFAULT_ALGORITHM,
+                    "euler.security.crypto.jwk.keys.old.alg", EncryptionMethod.A256GCM.getName(),
                     "euler.security.crypto.jwk.keys.old.properties.passphrase", "old-secret",
                     "euler.security.crypto.jwk.keys.current.kid", "k1",
-                    "euler.security.crypto.jwk.keys.current.alg", JweDataEncryptor.DEFAULT_ALGORITHM,
+                    "euler.security.crypto.jwk.keys.current.alg", EncryptionMethod.A256GCM.getName(),
                     "euler.security.crypto.jwk.keys.current.properties.passphrase", "new-secret",
                     "euler.security.crypto.encryption.enabled", "true",
                     "euler.security.crypto.encryption.kid", "k1"
@@ -130,10 +132,12 @@ public class EulerSecurityCryptoAutoConfigurationTests {
 
             JwkRepository jwkRepository = ctx.getBean(JwkRepository.class);
             assertTrue(jwkRepository instanceof InMemoryJwkRepository);
-            assertEquals(JwkStatus.ACTIVE, jwkRepository.getJwk(JweDataEncryptor.DEFAULT_ALGORITHM, "k0").status());
-            assertEquals(JwkStatus.ACTIVE, jwkRepository.getJwk(JweDataEncryptor.DEFAULT_ALGORITHM, "k1").status());
+            assertEquals(JwkStatus.ACTIVE, jwkRepository.getJwk(EncryptionMethod.A256GCM.getName(), "k0").status());
+            assertEquals(JwkStatus.ACTIVE, jwkRepository.getJwk(EncryptionMethod.A256GCM.getName(), "k1").status());
 
-            DataEncryptor cipher = ctx.getBean(DataEncryptor.class);
+            TextEncryptor cipher = ctx.getBean(
+                    EulerSecurityCryptoAutoConfiguration.CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME,
+                    TextEncryptor.class);
             String encrypted = cipher.encrypt("hello-jose-jwe");
             assertEquals("k1", JWEObject.parse(encrypted).getHeader().getKeyID());
             assertEquals("hello-jose-jwe", cipher.decrypt(encrypted));
@@ -149,7 +153,9 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             ctx.register(EulerSecurityCryptoAutoConfiguration.class);
             ctx.refresh();
 
-            DataEncryptor cipher = ctx.getBean(DataEncryptor.class);
+            TextEncryptor cipher = ctx.getBean(
+                    EulerSecurityCryptoAutoConfiguration.CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME,
+                    TextEncryptor.class);
             String plainJose = cipher.encrypt("dev-plaintext");
             assertNotNull(PlainObject.parse(plainJose));
             assertEquals("dev-plaintext", cipher.decrypt(plainJose));
@@ -161,7 +167,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "euler.security.crypto.jwk.keys.dev.kid", "seeded-k1",
-                    "euler.security.crypto.jwk.keys.dev.alg", JweDataEncryptor.DEFAULT_ALGORITHM,
+                    "euler.security.crypto.jwk.keys.dev.alg", EncryptionMethod.A256GCM.getName(),
                     "euler.security.crypto.jwk.keys.dev.properties.passphrase", "dev-secret",
                     "euler.security.crypto.encryption.enabled", "true",
                     "euler.security.crypto.encryption.kid", "seeded-k1"
@@ -173,7 +179,9 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertTrue(jwkRepository instanceof ManagedJwkRepository);
             assertEquals("seeded-k1", jwkRepository.getJwk("seeded-k1").kid());
 
-            DataEncryptor cipher = ctx.getBean(DataEncryptor.class);
+            TextEncryptor cipher = ctx.getBean(
+                    EulerSecurityCryptoAutoConfiguration.CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME,
+                    TextEncryptor.class);
             String ct = cipher.encrypt("bridged");
             assertEquals("seeded-k1", JWEObject.parse(ct).getHeader().getKeyID());
             assertEquals("bridged", cipher.decrypt(ct));
@@ -223,7 +231,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             ctx.setClassLoader(withoutKmsOrSetting);
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "euler.security.crypto.jwk.keys.dev.kid", "crypto-only-k1",
-                    "euler.security.crypto.jwk.keys.dev.alg", JweDataEncryptor.DEFAULT_ALGORITHM,
+                    "euler.security.crypto.jwk.keys.dev.alg", EncryptionMethod.A256GCM.getName(),
                     "euler.security.crypto.jwk.keys.dev.properties.passphrase", "crypto-only-secret",
                     "euler.security.crypto.encryption.enabled", "true",
                     "euler.security.crypto.encryption.kid", "crypto-only-k1",
@@ -236,7 +244,9 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertTrue(ctx.getBean(JwkRepository.class) instanceof InMemoryJwkRepository);
             assertTrue(ctx.getBean(DataEncryptionPolicySource.class) instanceof InMemoryDataEncryptionPolicySource);
             assertNotNull(ctx.getBean(DataEncryptionManagementEndpoint.class));
-            DataEncryptor cipher = ctx.getBean(DataEncryptor.class);
+            TextEncryptor cipher = ctx.getBean(
+                    EulerSecurityCryptoAutoConfiguration.CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME,
+                    TextEncryptor.class);
             String ct = cipher.encrypt("pure-crypto-only");
             assertEquals("crypto-only-k1", JWEObject.parse(ct).getHeader().getKeyID());
             assertEquals("pure-crypto-only", cipher.decrypt(ct));
@@ -249,7 +259,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             ctx.setClassLoader(withoutKms);
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "euler.security.crypto.jwk.keys.dev.kid", "inmem-policy-k1",
-                    "euler.security.crypto.jwk.keys.dev.alg", JweDataEncryptor.DEFAULT_ALGORITHM,
+                    "euler.security.crypto.jwk.keys.dev.alg", EncryptionMethod.A256GCM.getName(),
                     "euler.security.crypto.jwk.keys.dev.properties.passphrase", "inmem-policy-secret",
                     "euler.security.crypto.encryption.enabled", "true",
                     "euler.security.crypto.encryption.kid", "inmem-policy-k1",
@@ -269,7 +279,9 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertNotNull(ctx.getBean(DataEncryptionManagementEndpoint.class));
             assertNotNull(ctx.getBean("dataEncryptionManagementRouterFunction", RouterFunction.class));
             assertFalse(ctx.containsBean("kmsKeyManagementEndpoint"));
-            DataEncryptor cipher = ctx.getBean(DataEncryptor.class);
+            TextEncryptor cipher = ctx.getBean(
+                    EulerSecurityCryptoAutoConfiguration.CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME,
+                    TextEncryptor.class);
             String ct = cipher.encrypt("inmem-closed-loop");
             assertEquals("inmem-policy-k1", JWEObject.parse(ct).getHeader().getKeyID());
             assertEquals("inmem-closed-loop", cipher.decrypt(ct));
@@ -282,7 +294,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             ctx.setClassLoader(withoutKms);
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "euler.security.crypto.jwk.keys.dev.kid", "custom-kms-k1",
-                    "euler.security.crypto.jwk.keys.dev.alg", JweDataEncryptor.DEFAULT_ALGORITHM,
+                    "euler.security.crypto.jwk.keys.dev.alg", EncryptionMethod.A256GCM.getName(),
                     "euler.security.crypto.jwk.keys.dev.properties.passphrase", "custom-kms-secret",
                     "euler.security.crypto.encryption.enabled", "true",
                     "euler.security.crypto.encryption.kid", "custom-kms-k1",
@@ -299,7 +311,9 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertNotNull(ctx.getBean(DataEncryptionManagementEndpoint.class));
             assertNotNull(ctx.getBean("dataEncryptionManagementRouterFunction", RouterFunction.class));
             assertFalse(ctx.containsBean("kmsKeyManagementEndpoint"));
-            DataEncryptor cipher = ctx.getBean(DataEncryptor.class);
+            TextEncryptor cipher = ctx.getBean(
+                    EulerSecurityCryptoAutoConfiguration.CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME,
+                    TextEncryptor.class);
             String ct = cipher.encrypt("custom-kms-without-builtin-kms");
             assertEquals("custom-kms-k1", JWEObject.parse(ct).getHeader().getKeyID());
             assertEquals("custom-kms-without-builtin-kms", cipher.decrypt(ct));
@@ -311,7 +325,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "euler.security.crypto.jwk.keys.aes256.kid", "dup-kid",
-                    "euler.security.crypto.jwk.keys.aes256.alg", JweDataEncryptor.DEFAULT_ALGORITHM,
+                    "euler.security.crypto.jwk.keys.aes256.alg", EncryptionMethod.A256GCM.getName(),
                     "euler.security.crypto.jwk.keys.aes256.properties.passphrase", "aes-secret",
                     "euler.security.crypto.jwk.keys.aes128.kid", "dup-kid",
                     "euler.security.crypto.jwk.keys.aes128.alg", "A128GCM",
@@ -344,7 +358,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertTrue(ctx.getBean(JwkManageService.class) instanceof JdbcJwkManageService);
             assertTrue(ctx.getBean(JwkRepository.class) instanceof ManagedJwkRepository);
             assertTrue(ctx.getBean(DataEncryptionPolicySource.class) instanceof SettingStoreDataEncryptionPolicySource);
-            String wrapped = protector.wrap(new JwkEntry(JweDataEncryptor.DEFAULT_ALGORITHM, "dek-1", new byte[32]).jwk());
+            String wrapped = protector.wrap(new JwkEntry(EncryptionMethod.A256GCM.getName(), "dek-1", new byte[32]).jwk());
             assertEquals("master-v2", JWEObject.parse(wrapped).getHeader().getKeyID());
             assertFalse(protector.needsRewrap(wrapped));
         }
@@ -362,7 +376,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             ctx.refresh();
 
             JwkProtector protector = ctx.getBean(JwkProtector.class);
-            String wrapped = protector.wrap(new JwkEntry(JweDataEncryptor.DEFAULT_ALGORITHM, "dek-1", new byte[32]).jwk());
+            String wrapped = protector.wrap(new JwkEntry(EncryptionMethod.A256GCM.getName(), "dek-1", new byte[32]).jwk());
             assertEquals("master-standalone", JWEObject.parse(wrapped).getHeader().getKeyID());
             assertTrue(ctx.getBeansOfType(JwkManageService.class).isEmpty());
         }
@@ -373,7 +387,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "euler.security.crypto.jwk.keys.dev.kid", "custom-store-k1",
-                    "euler.security.crypto.jwk.keys.dev.alg", JweDataEncryptor.DEFAULT_ALGORITHM,
+                    "euler.security.crypto.jwk.keys.dev.alg", EncryptionMethod.A256GCM.getName(),
                     "euler.security.crypto.jwk.keys.dev.properties.passphrase", "custom-secret",
                     "euler.security.crypto.encryption.enabled", "true",
                     "euler.security.crypto.encryption.kid", "custom-store-k1"
@@ -392,7 +406,9 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertTrue(policySource.loadPolicy().enabled());
             assertEquals("custom-store-k1", policySource.loadPolicy().kid());
 
-            DataEncryptor cipher = ctx.getBean(DataEncryptor.class);
+            TextEncryptor cipher = ctx.getBean(
+                    EulerSecurityCryptoAutoConfiguration.CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME,
+                    TextEncryptor.class);
             String ct = cipher.encrypt("extensible-store-payload");
             assertEquals("custom-store-k1", JWEObject.parse(ct).getHeader().getKeyID());
             assertEquals("extensible-store-payload", cipher.decrypt(ct));
@@ -418,7 +434,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "euler.security.crypto.jwk.keys.dev.kid", "crypto-local-k1",
-                    "euler.security.crypto.jwk.keys.dev.alg", JweDataEncryptor.DEFAULT_ALGORITHM,
+                    "euler.security.crypto.jwk.keys.dev.alg", EncryptionMethod.A256GCM.getName(),
                     "euler.security.crypto.jwk.keys.dev.properties.passphrase", "crypto-local-secret",
                     "euler.security.crypto.encryption.enabled", "true",
                     "euler.security.crypto.encryption.kid", "crypto-local-k1"
@@ -432,7 +448,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
                     EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME,
                     JwkRepository.class);
             assertTrue(cryptoRepo instanceof InMemoryJwkRepository);
-            assertTrue(ctx.getBeansOfType(KmsKeyManagementEndpoint.class).isEmpty());
+            assertTrue(ctx.getBeansOfType(JwkManagementEndpoint.class).isEmpty());
 
             // Policy source & web endpoint must bind strictly to cryptoJwkRepository, never oauth2JwkRepository
             DataEncryptionPolicySource policySource = ctx.getBean(DataEncryptionPolicySource.class);
@@ -441,7 +457,9 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertEquals(List.of("crypto-local-k1"),
                     cryptoRepo.loadMetadata().stream().map(JwkMetadata::getKid).toList());
 
-            DataEncryptor cipher = ctx.getBean(DataEncryptor.class);
+            TextEncryptor cipher = ctx.getBean(
+                    EulerSecurityCryptoAutoConfiguration.CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME,
+                    TextEncryptor.class);
             String ct = cipher.encrypt("isolated-from-oauth2");
             assertEquals("crypto-local-k1", JWEObject.parse(ct).getHeader().getKeyID());
             assertEquals("isolated-from-oauth2", cipher.decrypt(ct));
@@ -454,7 +472,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "euler.security.crypto.jwk.seed-mode", "upsert",
                     "euler.security.crypto.jwk.keys.dev.kid", "seeded-k1",
-                    "euler.security.crypto.jwk.keys.dev.alg", JweDataEncryptor.DEFAULT_ALGORITHM,
+                    "euler.security.crypto.jwk.keys.dev.alg", EncryptionMethod.A256GCM.getName(),
                     "euler.security.crypto.jwk.keys.dev.status", "ACTIVE",
                     "euler.security.crypto.jwk.keys.dev.properties.passphrase", "dev-secret"
             )));
@@ -514,7 +532,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
 
             assertNotNull(ctx.getBean(DataEncryptionManagementEndpoint.class));
             assertNotNull(ctx.getBean("dataEncryptionManagementRouterFunction", RouterFunction.class));
-            assertNotNull(ctx.getBean(KmsKeyManagementEndpoint.class));
+            assertNotNull(ctx.getBean("kmsKeyManagementEndpoint", JwkManagementEndpoint.class));
             assertNotNull(ctx.getBean("kmsKeyManagementRouterFunction", RouterFunction.class));
             EulerSecurityCryptoEndpointProperties cryptoEndpointProps =
                     ctx.getBean(EulerSecurityCryptoEndpointProperties.class);
@@ -546,7 +564,34 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             ctx.refresh();
 
             assertNotNull(ctx.getBean(DataEncryptionManagementEndpoint.class));
-            assertTrue(ctx.getBeansOfType(KmsKeyManagementEndpoint.class).isEmpty());
+            assertTrue(ctx.getBeansOfType(JwkManagementEndpoint.class).isEmpty());
+        }
+    }
+
+    @Test
+    public void allowsAdditionalJwkManagementEndpointBeansToCoexistWithKmsEndpoint() {
+        try (AnnotationConfigWebApplicationContext ctx = new AnnotationConfigWebApplicationContext()) {
+            ctx.setServletContext(stubServletContext());
+            ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
+                    "euler.security.kms.master-keys.current.kid", "master-v1",
+                    "euler.security.kms.master-keys.current.primary", "true",
+                    "euler.security.kms.master-keys.current.properties.passphrase", "kek-secret",
+                    "euler.security.web.endpoint.kms.enabled", "true"
+            )));
+            ctx.register(
+                    MockJdbcInfraConfig.class,
+                    AdditionalJwkEndpointConfig.class,
+                    TestWebSecurityConfig.class,
+                    EulerSettingAutoConfiguration.class,
+                    EulerSecurityKmsAutoConfiguration.class,
+                    EulerSecurityCryptoAutoConfiguration.class,
+                    EulerSecurityKmsWebAutoConfiguration.class);
+            ctx.refresh();
+
+            assertEquals(2, ctx.getBeansOfType(JwkManagementEndpoint.class).size());
+            assertNotNull(ctx.getBean("kmsKeyManagementEndpoint", JwkManagementEndpoint.class));
+            assertNotNull(ctx.getBean("oauth2JwkManagementEndpoint", JwkManagementEndpoint.class));
+            assertNotNull(ctx.getBean("kmsKeyManagementRouterFunction", RouterFunction.class));
         }
     }
 
@@ -789,8 +834,8 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         }
 
         @Bean
-        public SimulatedEncryptedConverter simulatedEncryptedConverter(DataEncryptor dataEncryptor) {
-            return new SimulatedEncryptedConverter(dataEncryptor);
+        public SimulatedEncryptedConverter simulatedEncryptedConverter(TextEncryptor textEncryptor) {
+            return new SimulatedEncryptedConverter(textEncryptor);
         }
 
         @Bean
@@ -819,10 +864,10 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     }
 
     static class SimulatedEncryptedConverter {
-        final DataEncryptor dataEncryptor;
+        final TextEncryptor textEncryptor;
 
-        SimulatedEncryptedConverter(DataEncryptor dataEncryptor) {
-            this.dataEncryptor = dataEncryptor;
+        SimulatedEncryptedConverter(TextEncryptor textEncryptor) {
+            this.textEncryptor = textEncryptor;
         }
     }
 
@@ -862,12 +907,21 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     }
 
     @Configuration(proxyBeanMethods = false)
+    static class AdditionalJwkEndpointConfig {
+
+        @Bean(name = "oauth2JwkManagementEndpoint")
+        public JwkManagementEndpoint oauth2JwkManagementEndpoint() {
+            return new JwkManagementEndpoint(new StubJwkManageService());
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
     static class PrePopulatedCryptoManageServiceConfig {
 
         @Bean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
         public JwkManageService cryptoJwkManageService() {
             StubJwkManageService stub = new StubJwkManageService();
-            stub.createJwk(new JwkEntry(JweDataEncryptor.DEFAULT_ALGORITHM, "seeded-k1", new byte[32], JwkStatus.DEPRECATED));
+            stub.saveJwk(new JwkEntry(EncryptionMethod.A256GCM.getName(), "seeded-k1", new byte[32], JwkStatus.DEPRECATED));
             return stub;
         }
     }
@@ -883,7 +937,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         @Bean(name = EulerOAuth2AuthorizationServerJwkConfiguration.OAUTH2_JWK_REPOSITORY_BEAN_NAME)
         public JwkRepository oauth2JwkRepository() {
             return InMemoryJwkRepository.builder()
-                    .addKey(JweDataEncryptor.DEFAULT_ALGORITHM, "oauth2-hijack-k1", new byte[32], JwkStatus.ACTIVE)
+                    .addKey(EncryptionMethod.A256GCM.getName(), "oauth2-hijack-k1", new byte[32], JwkStatus.ACTIVE)
                     .build();
         }
     }
@@ -893,7 +947,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         private final List<JwkEntry> store = new ArrayList<>();
 
         @Override
-        public JwkMetadata createJwk(JwkEntry entry) {
+        public JwkMetadata saveJwk(JwkEntry entry) {
             this.store.add(entry);
             return DefaultJwkMetadata.from(entry);
         }
