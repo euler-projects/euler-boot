@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd"
+         child.project.url.inherit.append.path="false">
     <parent>
         <groupId>org.eulerframework</groupId>
         <artifactId>euler-parent</artifactId>
@@ -13,6 +14,7 @@
     <artifactId>euler-boot</artifactId>
     <version>${revision}</version>
     <packaging>pom</packaging>
+    <url>https://eulerproject.io/euler-boot</url>
     <description>Euler Boot Build POM</description>
 
     <properties>
@@ -26,16 +28,33 @@
         <module>euler-boot-dependencies</module>
         <module>euler-boot-parent</module>
         <module>euler-boot-autoconfigure</module>
-        <module>spring-boot-starter-euler-web</module>
-        <module>spring-boot-starter-euler-security</module>
-        <module>spring-boot-starter-euler-oauth2-authorization-server</module>
-        <module>spring-boot-starter-euler-oauth2-resource-server</module>
-        <module>spring-boot-starter-euler-data-jpa</module>
-        <module>spring-boot-starter-euler-data-file</module>
-        <module>spring-boot-starter-euler-socket</module>
+
+        <module>module/euler-boot-web</module>
+        <module>module/euler-boot-setting</module>
+        <module>module/euler-boot-security</module>
+        <module>module/euler-boot-security-crypto</module>
+        <module>module/euler-boot-security-oauth2-client</module>
+        <module>module/euler-boot-security-oauth2-authorization-server</module>
+        <module>module/euler-boot-security-oauth2-resource-server</module>
+        <module>module/euler-boot-data-jpa</module>
+        <module>module/euler-boot-data-file</module>
+        <module>module/euler-boot-socket</module>
+
+        <module>starter/spring-boot-starter-euler-web</module>
+        <module>starter/spring-boot-starter-euler-setting</module>
+        <module>starter/spring-boot-starter-euler-security</module>
+        <module>starter/spring-boot-starter-euler-security-crypto</module>
+        <module>starter/spring-boot-starter-euler-security-oauth2-client</module>
+        <module>starter/spring-boot-starter-euler-security-oauth2-authorization-server</module>
+        <module>starter/spring-boot-starter-euler-security-oauth2-resource-server</module>
+        <module>starter/spring-boot-starter-euler-data-jpa</module>
+        <module>starter/spring-boot-starter-euler-data-file</module>
+        <module>starter/spring-boot-starter-euler-socket</module>
     </modules>
 
-    <scm>
+    <scm child.scm.connection.inherit.append.path="false"
+         child.scm.developerConnection.inherit.append.path="false"
+         child.scm.url.inherit.append.path="false">
         <connection>scm:git:https://github.com/euler-projects/euler-boot.git</connection>
         <developerConnection>scm:git:git@github.com:euler-projects/euler-boot.git</developerConnection>
         <url>https://github.com/euler-projects/euler-boot</url>

@@ -1,0 +1,2 @@
+org.eulerframework.boot.security.oauth2.server.authorization.autoconfigure.EulerAuthorizationServerAutoConfiguration
+org.eulerframework.boot.security.oauth2.server.authorization.autoconfigure.EulerOAuth2AuthorizationServerJwtAutoConfiguration

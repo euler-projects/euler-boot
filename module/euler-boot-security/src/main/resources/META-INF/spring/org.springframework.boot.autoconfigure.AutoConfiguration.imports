@@ -1,0 +1,3 @@
+org.eulerframework.boot.security.autoconfigure.EulerSecurityAutoConfiguration
+org.eulerframework.boot.security.autoconfigure.login.EulerSecurityLoginMethodAutoConfiguration
+org.eulerframework.boot.security.autoconfigure.servlet.EulerSecurityWebAutoConfiguration

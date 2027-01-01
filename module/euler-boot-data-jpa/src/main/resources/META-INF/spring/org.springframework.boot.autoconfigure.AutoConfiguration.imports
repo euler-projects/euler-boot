@@ -1,0 +1,2 @@
+org.eulerframework.boot.data.jpa.autoconfigure.EulerDataJpaAutoConfiguration
+org.eulerframework.boot.data.jpa.autoconfigure.EulerDataJpaAuditingAutoConfiguration

@@ -15,7 +15,6 @@
  */
 package org.eulerframework.boot.autoconfigure;
 
-import org.eulerframework.boot.autoconfigure.property.EulerApplicationProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <artifactId>euler-boot-parent</artifactId>
+        <groupId>org.eulerframework.boot</groupId>
+        <version>${revision}</version>
+        <relativePath>../../euler-boot-parent</relativePath>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>spring-boot-starter-euler-data-jpa</artifactId>
+    <description>Starter For Euler Framework JPA Module</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>euler-boot-data-jpa</artifactId>
+        </dependency>
+    </dependencies>
+</project>

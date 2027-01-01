@@ -1,0 +1,4 @@
+org.eulerframework.boot.security.jwk.vault.autoconfigure.EulerSecurityJwkVaultAutoConfiguration
+org.eulerframework.boot.security.crypto.autoconfigure.EulerSecurityCryptoAutoConfiguration
+org.eulerframework.boot.security.crypto.autoconfigure.servlet.EulerSecurityCryptoWebAutoConfiguration
+org.eulerframework.boot.security.jwk.autoconfigure.servlet.EulerSecurityJwkWebAutoConfiguration
