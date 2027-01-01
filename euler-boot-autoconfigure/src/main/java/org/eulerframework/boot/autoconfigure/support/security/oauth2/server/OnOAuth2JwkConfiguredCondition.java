@@ -26,7 +26,7 @@ import org.springframework.context.annotation.Conditional;
  *   <li>Static/seed entries declared under
  *       {@code euler.security.oauth2.authorizationserver.jwk.keys};</li>
  *   <li>An {@code oauth2JwkManageService} bean (either auto-configured via
- *       {@code euler.security.kms.master-keys} + JDBC or supplied by a custom
+ *       {@code euler.security.jwk.vault.master-keys} + JDBC or supplied by a custom
  *       remote KMS integration);</li>
  *   <li>A user-supplied {@code oauth2JwkRepository} bean.</li>
  * </ul>

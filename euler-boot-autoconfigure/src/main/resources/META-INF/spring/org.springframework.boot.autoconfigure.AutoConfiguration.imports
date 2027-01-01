@@ -1,10 +1,10 @@
 org.eulerframework.boot.autoconfigure.EulerAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.setting.EulerSettingAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.web.core.EulerWebSupportAutoConfiguration
-org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsAutoConfiguration
+org.eulerframework.boot.autoconfigure.support.security.jwk.vault.EulerSecurityJwkVaultAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.security.crypto.EulerSecurityCryptoAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.security.crypto.servlet.EulerSecurityCryptoWebAutoConfiguration
-org.eulerframework.boot.autoconfigure.support.security.kms.servlet.EulerSecurityKmsWebAutoConfiguration
+org.eulerframework.boot.autoconfigure.support.security.jwk.servlet.EulerSecurityJwkWebAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.security.EulerSecurityAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.security.login.EulerSecurityLoginMethodAutoConfiguration
 org.eulerframework.boot.autoconfigure.support.security.servlet.EulerSecurityWebAutoConfiguration

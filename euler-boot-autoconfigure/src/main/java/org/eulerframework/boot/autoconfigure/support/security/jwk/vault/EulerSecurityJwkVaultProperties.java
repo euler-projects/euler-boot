@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.eulerframework.boot.autoconfigure.support.security.kms;
+package org.eulerframework.boot.autoconfigure.support.security.jwk.vault;
 
 import org.eulerframework.security.jwk.JwkStatus;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -24,37 +24,38 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Configuration properties for the built-in {@code euler-security-kms}
- * infrastructure under prefix {@code euler.security.kms}.
+ * Configuration properties for the built-in JWK Vault protection infrastructure
+ * under prefix {@code euler.security.jwk.vault}.
  *
  * <p>Provides shared Key Encryption Key (KEK) protection
- * ({@link #getMasterKeys() master-keys}) for all local persisted keystores
+ * ({@link #getMasterKeys() master-keys}) for all local persisted JWK stores
  * (such as {@code crypto_key} and {@code oauth2_jwk}) as well as the default
- * cache TTL inherited by KMS-backed repositories. Deployments using pure
+ * cache TTL inherited by vault-backed repositories. Deployments using pure
  * in-memory keys or an external remote KMS omit {@code master-keys} entirely.
  *
  * <pre>{@code
  * euler:
  *   security:
- *     kms:
- *       cache-ttl: 5s
- *       master-keys:
- *         m2025:
- *           kid: master-2025
- *           primary: false
- *           key-file: /app/crypto/master-2025.key
- *         m2026:
- *           kid: master-2026
- *           primary: true
- *           key-file: /app/crypto/master-2026.key
- *           properties:
- *             passphrase: dev                 # dev-only fallback via SHA-256
+ *     jwk:
+ *       vault:
+ *         cache-ttl: 5s
+ *         master-keys:
+ *           m2025:
+ *             kid: master-2025
+ *             primary: false
+ *             key-file: /app/crypto/master-2025.key
+ *           m2026:
+ *             kid: master-2026
+ *             primary: true
+ *             key-file: /app/crypto/master-2026.key
+ *             properties:
+ *               passphrase: dev                 # dev-only fallback via SHA-256
  * }</pre>
  */
-@ConfigurationProperties(prefix = EulerSecurityKmsProperties.PREFIX)
-public class EulerSecurityKmsProperties {
+@ConfigurationProperties(prefix = EulerSecurityJwkVaultProperties.PREFIX)
+public class EulerSecurityJwkVaultProperties {
 
-    public static final String PREFIX = "euler.security.kms";
+    public static final String PREFIX = "euler.security.jwk.vault";
     public static final Duration DEFAULT_CACHE_TTL = Duration.ofSeconds(5);
 
     /**
@@ -67,12 +68,11 @@ public class EulerSecurityKmsProperties {
 
     /**
      * Root Master Keys (KEKs) used by {@code JweJwkProtector} to wrap and
-     * unwrap locally persisted keys across all keystores. Configuring at least
+     * unwrap locally persisted keys across all JWK stores. Configuring at least
      * one entry (with exactly one {@code primary: true}) wires a
      * {@code JwkProtector} bean and enables JDBC-backed key management
-     * automatically when {@code euler-security-kms} and {@code JdbcOperations}
-     * are present. Multiple entries allow zero-downtime KEK rotation until
-     * historical keys are rewrapped.
+     * automatically when {@code JdbcOperations} is present. Multiple entries
+     * allow zero-downtime KEK rotation until historical keys are rewrapped.
      */
     private final Map<String, MasterKeyDefinition> masterKeys = new LinkedHashMap<>();
 
@@ -90,15 +90,15 @@ public class EulerSecurityKmsProperties {
 
     /**
      * Resolves the effective cache TTL using a domain-specific override first,
-     * then {@code euler.security.kms.cache-ttl}, and finally
+     * then {@code euler.security.jwk.vault.cache-ttl}, and finally
      * {@link #DEFAULT_CACHE_TTL}.
      */
-    public static Duration resolveCacheTtl(Duration override, EulerSecurityKmsProperties kmsProperties) {
+    public static Duration resolveCacheTtl(Duration override, EulerSecurityJwkVaultProperties vaultProperties) {
         if (override != null) {
             return override;
         }
-        if (kmsProperties != null && kmsProperties.getCacheTtl() != null) {
-            return kmsProperties.getCacheTtl();
+        if (vaultProperties != null && vaultProperties.getCacheTtl() != null) {
+            return vaultProperties.getCacheTtl();
         }
         return DEFAULT_CACHE_TTL;
     }

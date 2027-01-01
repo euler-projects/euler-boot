@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.eulerframework.boot.autoconfigure.support.security.kms;
+package org.eulerframework.boot.autoconfigure.support.security.jwk.vault;
 
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -25,13 +25,13 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 import java.util.Map;
 
 /**
- * Matches when {@code euler.security.kms.master-keys} declares at least one
- * Master Key (KEK) entry.
+ * Matches when {@code euler.security.jwk.vault.master-keys} declares at least
+ * one Master Key (KEK) entry.
  */
 class OnMasterKeysConfiguredCondition implements Condition {
 
     private static final ConfigurationPropertyName MASTER_KEYS =
-            ConfigurationPropertyName.of(EulerSecurityKmsProperties.PREFIX + ".master-keys");
+            ConfigurationPropertyName.of(EulerSecurityJwkVaultProperties.PREFIX + ".master-keys");
 
     private static final Bindable<Map<String, Object>> MASTER_KEYS_BINDABLE =
             Bindable.mapOf(String.class, Object.class);

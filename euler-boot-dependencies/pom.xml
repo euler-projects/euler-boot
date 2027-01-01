@@ -35,11 +35,6 @@
             </dependency>
             <dependency>
                 <groupId>org.eulerframework.boot</groupId>
-                <artifactId>spring-boot-starter-euler-security-kms</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.eulerframework.boot</groupId>
                 <artifactId>spring-boot-starter-euler-oauth2-authorization-server</artifactId>
                 <version>${revision}</version>
             </dependency>
@@ -147,22 +142,6 @@
             <dependency>
                 <groupId>org.eulerframework</groupId>
                 <artifactId>euler-security-crypto</artifactId>
-                <version>${euler-framework.version}</version>
-                <exclusions>
-                    <!-- Spring Boot will manage all Spring Framework dependencies -->
-                    <exclusion>
-                        <groupId>org.springframework</groupId>
-                        <artifactId>*</artifactId>
-                    </exclusion>
-                    <exclusion>
-                        <groupId>org.springframework.security</groupId>
-                        <artifactId>*</artifactId>
-                    </exclusion>
-                </exclusions>
-            </dependency>
-            <dependency>
-                <groupId>org.eulerframework</groupId>
-                <artifactId>euler-security-kms</artifactId>
                 <version>${euler-framework.version}</version>
                 <exclusions>
                     <!-- Spring Boot will manage all Spring Framework dependencies -->

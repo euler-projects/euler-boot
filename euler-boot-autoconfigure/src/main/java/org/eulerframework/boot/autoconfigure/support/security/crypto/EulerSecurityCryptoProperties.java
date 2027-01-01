@@ -38,7 +38,7 @@ import java.util.Map;
  * </ul>
  *
  * <p>Shared KEK envelope protection for local JDBC keystores lives under
- * {@code euler.security.kms.master-keys}.
+ * {@code euler.security.jwk.vault.master-keys}.
  *
  * <pre>{@code
  * euler:
@@ -49,7 +49,7 @@ import java.util.Map;
  *         alg: A256GCM                        # optional when kid is specified; validated against kid's alg
  *         kid: dev
  *       jwk:
- *         cache-ttl: 5s                       # optional override; inherits euler.security.kms.cache-ttl
+ *         cache-ttl: 5s                       # optional override; inherits euler.security.jwk.vault.cache-ttl
  *         seed-mode: insert-if-absent         # insert-if-absent (default) | upsert
  *         jdbc:
  *           table-name: crypto_key
@@ -99,7 +99,7 @@ public class EulerSecurityCryptoProperties {
          * Optional Guava {@code expireAfterWrite} TTL override for the crypto
          * {@code ManagedJwkRepository} and
          * {@code SettingStoreDataEncryptionPolicySource}. When unset, inherits
-         * {@code euler.security.kms.cache-ttl} (default 5s).
+         * {@code euler.security.jwk.vault.cache-ttl} (default 5s).
          */
         private Duration cacheTtl;
 

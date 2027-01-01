@@ -28,8 +28,8 @@ import java.util.List;
  * {@code euler-security-crypto} endpoints ({@code <base-path>/encryption-policy},
  * {@code <base-path>/encryption-algorithms}, {@code <base-path>/encryption-keys},
  * defaulting to {@code /crypto/...}) and applies a unified authority policy
- * across {@code basePath} and {@code basePath/**}. KMS key-management endpoints
- * are configured independently under {@code euler.security.web.endpoint.kms}.
+ * across {@code basePath} and {@code basePath/**}. JWK management endpoints
+ * are configured independently under {@code euler.security.web.endpoint.jwk}.
  *
  * <pre>{@code
  * euler:

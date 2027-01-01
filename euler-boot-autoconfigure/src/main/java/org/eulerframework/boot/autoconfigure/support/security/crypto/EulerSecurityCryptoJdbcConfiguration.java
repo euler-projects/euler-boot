@@ -16,8 +16,8 @@
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
 import org.eulerframework.security.jwk.JwkManageService;
-import org.eulerframework.security.kms.JdbcJwkManageService;
-import org.eulerframework.security.kms.JwkProtector;
+import org.eulerframework.security.jwk.vault.JdbcJwkManageService;
+import org.eulerframework.security.jwk.vault.JwkProtector;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -30,7 +30,7 @@ import org.springframework.jdbc.core.JdbcOperations;
  * (default table {@code crypto_key}, registered under bean name
  * {@value EulerSecurityCryptoAutoConfiguration#CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME}
  * so it remains strictly isolated from other domain keystores such as
- * {@code oauth2JwkManageService}) whenever {@code euler-security-kms} is on the
+ * {@code oauth2JwkManageService}) whenever {@code spring-jdbc} is on the
  * classpath, both {@link JdbcOperations} and {@link JwkProtector} beans exist,
  * and the application has not supplied its own {@code cryptoJwkManageService}
  * or {@code cryptoJwkRepository} bean.

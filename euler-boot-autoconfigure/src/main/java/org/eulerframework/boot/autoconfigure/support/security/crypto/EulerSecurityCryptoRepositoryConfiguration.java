@@ -15,7 +15,7 @@
  */
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
-import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsProperties;
+import org.eulerframework.boot.autoconfigure.support.security.jwk.vault.EulerSecurityJwkVaultProperties;
 import org.eulerframework.security.jwk.InMemoryJwkRepository;
 import org.eulerframework.security.jwk.JwkEntry;
 import org.eulerframework.security.jwk.JwkManageService;
@@ -32,15 +32,14 @@ import org.springframework.core.io.ResourceLoader;
 import java.util.List;
 
 /**
- * Bean-driven {@code cryptoJwkRepository} auto-configuration depending
- * exclusively on {@code euler-security-crypto} (zero {@code euler-security-kms}
- * dependency), strictly isolated by bean name so peer keystores (such as
+ * Bean-driven {@code cryptoJwkRepository} auto-configuration strictly isolated
+ * by bean name so peer keystores (such as
  * {@code oauth2JwkManageService} / {@code oauth2JwkRepository}) never interfere:
  * <ul>
  *   <li>If a custom {@code cryptoJwkRepository} bean is already registered,
  *       both defaults back off.</li>
  *   <li>Otherwise, if a {@code cryptoJwkManageService} bean is present (either
- *       auto-configured by {@code euler-security-kms} or supplied by a custom
+ *       auto-configured via JDBC keystore or supplied by a custom
  *       KMS implementation), wires {@link ManagedJwkRepository}.</li>
  *   <li>Otherwise, falls back to {@link InMemoryJwkRepository}.</li>
  * </ul>
@@ -55,7 +54,7 @@ class EulerSecurityCryptoRepositoryConfiguration {
             @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
             JwkManageService jwkManageService,
             EulerSecurityCryptoProperties properties,
-            ObjectProvider<EulerSecurityKmsProperties> kmsPropertiesProvider,
+            ObjectProvider<EulerSecurityJwkVaultProperties> vaultPropertiesProvider,
             ResourceLoader resourceLoader) {
         List<JwkEntry> initialEntries = EulerSecurityCryptoAutoConfiguration
                 .parseConfiguredKeyEntries(properties.getJwk().getKeys(), resourceLoader);
@@ -63,9 +62,9 @@ class EulerSecurityCryptoRepositoryConfiguration {
                 jwkManageService,
                 initialEntries,
                 properties.getJwk().getSeedMode(),
-                EulerSecurityKmsProperties.resolveCacheTtl(
+                EulerSecurityJwkVaultProperties.resolveCacheTtl(
                         properties.getJwk().getCacheTtl(),
-                        kmsPropertiesProvider.getIfAvailable()));
+                        vaultPropertiesProvider.getIfAvailable()));
     }
 
     @Bean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_REPOSITORY_BEAN_NAME)

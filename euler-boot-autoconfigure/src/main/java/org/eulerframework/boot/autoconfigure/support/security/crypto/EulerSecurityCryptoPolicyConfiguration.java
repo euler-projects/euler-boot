@@ -16,7 +16,7 @@
 package org.eulerframework.boot.autoconfigure.support.security.crypto;
 
 import com.nimbusds.jose.EncryptionMethod;
-import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsProperties;
+import org.eulerframework.boot.autoconfigure.support.security.jwk.vault.EulerSecurityJwkVaultProperties;
 import org.eulerframework.boot.autoconfigure.support.setting.EulerSettingProperties;
 import org.eulerframework.security.crypto.encrypt.JweTextEncryptor;
 import org.eulerframework.security.crypto.policy.DataEncryptionPolicy;
@@ -74,10 +74,10 @@ class EulerSecurityCryptoPolicyConfiguration {
                 JwkRepository jwkRepository,
                 EulerSecurityCryptoProperties properties,
                 ObjectProvider<EulerSettingProperties> settingPropertiesProvider,
-                ObjectProvider<EulerSecurityKmsProperties> kmsPropertiesProvider) {
+                ObjectProvider<EulerSecurityJwkVaultProperties> vaultPropertiesProvider) {
             // JwkRepository parameter guarantees bootstrap key seeding finishes before encryption policy seeding
             Duration cacheTtl = resolveCacheTtl(
-                    properties, settingPropertiesProvider.getIfAvailable(), kmsPropertiesProvider.getIfAvailable());
+                    properties, settingPropertiesProvider.getIfAvailable(), vaultPropertiesProvider.getIfAvailable());
             SettingStoreDataEncryptionPolicySource policySource =
                     new SettingStoreDataEncryptionPolicySource(settingStore, cacheTtl);
             DataEncryptionPolicy initialPolicy = resolveInitialPolicy(properties.getEncryption(), jwkRepository);
@@ -89,12 +89,12 @@ class EulerSecurityCryptoPolicyConfiguration {
 
         private static Duration resolveCacheTtl(EulerSecurityCryptoProperties cryptoProperties,
                                                 EulerSettingProperties settingProperties,
-                                                EulerSecurityKmsProperties kmsProperties) {
+                                                EulerSecurityJwkVaultProperties vaultProperties) {
             if (settingProperties != null && settingProperties.getCacheTtl() != null) {
                 return settingProperties.getCacheTtl();
             }
-            return EulerSecurityKmsProperties.resolveCacheTtl(
-                    cryptoProperties.getJwk().getCacheTtl(), kmsProperties);
+            return EulerSecurityJwkVaultProperties.resolveCacheTtl(
+                    cryptoProperties.getJwk().getCacheTtl(), vaultProperties);
         }
     }
 

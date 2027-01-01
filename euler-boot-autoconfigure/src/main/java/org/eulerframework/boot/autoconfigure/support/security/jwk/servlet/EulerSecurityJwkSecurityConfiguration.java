@@ -13,10 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.eulerframework.boot.autoconfigure.support.security.kms.servlet;
+package org.eulerframework.boot.autoconfigure.support.security.jwk.servlet;
 
 import org.eulerframework.boot.autoconfigure.support.security.EulerAuthorizeHttpRequestsCustomizer;
-import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsEndpointProperties;
+import org.eulerframework.boot.autoconfigure.support.security.jwk.EulerSecurityJwkEndpointProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -29,24 +29,24 @@ import java.util.List;
 
 /**
  * Contributes URL-level authorization rules for the
- * {@code euler.security.web.endpoint.kms} administrative endpoint namespace
- * ({@code <base-path>} and {@code <base-path>/**}, covering {@code /keys} and
- * future KMS sub-endpoints) to Euler-managed {@code SecurityFilterChain} beans
- * whenever {@code euler.security.web.endpoint.kms.enabled=true} and Spring
- * Security Web is present on the classpath.
+ * {@code euler.security.web.endpoint.jwk} administrative endpoint namespace
+ * ({@code <base-path>} and {@code <base-path>/**}, default {@code /jwks} and
+ * {@code /jwks/**}) to Euler-managed {@code SecurityFilterChain} beans whenever
+ * {@code euler.security.web.endpoint.jwk.enabled=true} and Spring Security Web
+ * is present on the classpath.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass(HttpSecurity.class)
 @ConditionalOnProperty(
-        prefix = EulerSecurityKmsEndpointProperties.PREFIX,
+        prefix = EulerSecurityJwkEndpointProperties.PREFIX,
         name = "enabled",
         havingValue = "true")
-class EulerSecurityKmsSecurityConfiguration {
+class EulerSecurityJwkSecurityConfiguration {
 
     @Bean
-    EulerAuthorizeHttpRequestsCustomizer kmsEndpointAuthorizeHttpRequestsCustomizer(
-            EulerSecurityKmsEndpointProperties endpointProperties) {
+    EulerAuthorizeHttpRequestsCustomizer jwkEndpointAuthorizeHttpRequestsCustomizer(
+            EulerSecurityJwkEndpointProperties endpointProperties) {
         String normalizedBasePath = normalizeBasePath(endpointProperties.getBasePath());
         String[] matchers = "/".equals(normalizedBasePath)
                 ? new String[]{"/**"}
@@ -65,12 +65,12 @@ class EulerSecurityKmsSecurityConfiguration {
     static String normalizeBasePath(String basePath) {
         if (!StringUtils.hasText(basePath)) {
             throw new IllegalStateException(
-                    EulerSecurityKmsEndpointProperties.PREFIX + ".base-path must not be blank");
+                    EulerSecurityJwkEndpointProperties.PREFIX + ".base-path must not be blank");
         }
         String path = basePath.trim();
         if (path.length() > 1 && path.endsWith("/")) {
             throw new IllegalStateException(
-                    EulerSecurityKmsEndpointProperties.PREFIX + ".base-path must not end with '/': '"
+                    EulerSecurityJwkEndpointProperties.PREFIX + ".base-path must not end with '/': '"
                             + basePath + "'");
         }
         if (!path.startsWith("/")) {

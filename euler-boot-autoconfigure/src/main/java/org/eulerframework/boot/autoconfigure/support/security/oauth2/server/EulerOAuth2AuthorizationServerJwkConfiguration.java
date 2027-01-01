@@ -16,7 +16,7 @@
 package org.eulerframework.boot.autoconfigure.support.security.oauth2.server;
 
 import com.nimbusds.jose.jwk.JWK;
-import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsProperties;
+import org.eulerframework.boot.autoconfigure.support.security.jwk.vault.EulerSecurityJwkVaultProperties;
 import org.eulerframework.boot.autoconfigure.support.security.oauth2.server.EulerAuthorizationServerJwkProperties.KeyDefinition;
 import org.eulerframework.boot.autoconfigure.support.security.oauth2.server.util.JwkEntryParser;
 import org.eulerframework.security.jwk.*;
@@ -109,16 +109,16 @@ public class EulerOAuth2AuthorizationServerJwkConfiguration {
         JwkRepository oauth2ManagedJwkRepository(
                 @Qualifier(OAUTH2_JWK_MANAGE_SERVICE_BEAN_NAME) JwkManageService manageService,
                 EulerAuthorizationServerJwkProperties props,
-                ObjectProvider<EulerSecurityKmsProperties> kmsPropertiesProvider,
+                ObjectProvider<EulerSecurityJwkVaultProperties> vaultPropertiesProvider,
                 ResourceLoader resourceLoader) {
             List<JwkEntry> initialEntries = parseJwkEntries(props.getKeys().values(), new JwkEntryParser(resourceLoader));
             ManagedJwkRepository repository = new ManagedJwkRepository(
                     manageService,
                     initialEntries,
                     props.getSeedMode(),
-                    EulerSecurityKmsProperties.resolveCacheTtl(
+                    EulerSecurityJwkVaultProperties.resolveCacheTtl(
                             props.getCacheTtl(),
-                            kmsPropertiesProvider.getIfAvailable()));
+                            vaultPropertiesProvider.getIfAvailable()));
             LOGGER.info("Managed OAuth2 JWK repository initialized with {} preconfigured jwks", initialEntries.size());
             return repository;
         }

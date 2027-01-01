@@ -13,28 +13,28 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.eulerframework.boot.autoconfigure.support.security.kms;
+package org.eulerframework.boot.autoconfigure.support.security.jwk.vault;
 
-import org.eulerframework.security.kms.JwkProtector;
+import org.eulerframework.security.jwk.vault.JwkProtector;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Import;
 
 /**
- * Auto-configuration for the shared built-in {@code euler-security-kms}
- * infrastructure under {@code euler.security.kms}.
+ * Auto-configuration for the shared built-in JWK Vault protection
+ * infrastructure under {@code euler.security.jwk.vault}.
  *
  * <p>Provides the shared {@link JwkProtector} bean (KEK envelope protection)
- * whenever {@code euler.security.kms.master-keys} is configured, as well as
- * shared defaults (such as {@code euler.security.kms.cache-ttl}) consumed by
- * domain-level keystores ({@code euler.security.crypto.jwk} and
+ * whenever {@code euler.security.jwk.vault.master-keys} is configured, as well
+ * as shared defaults (such as {@code euler.security.jwk.vault.cache-ttl})
+ * consumed by domain-level keystores ({@code euler.security.crypto.jwk} and
  * {@code euler.security.oauth2.authorizationserver.jwk}) without coupling
  * those consumer domains to each other.
  */
 @AutoConfiguration
 @ConditionalOnClass(JwkProtector.class)
-@EnableConfigurationProperties(EulerSecurityKmsProperties.class)
-@Import(EulerSecurityKmsProtectorConfiguration.class)
-public class EulerSecurityKmsAutoConfiguration {
+@EnableConfigurationProperties(EulerSecurityJwkVaultProperties.class)
+@Import(EulerSecurityJwkVaultProtectorConfiguration.class)
+public class EulerSecurityJwkVaultAutoConfiguration {
 }

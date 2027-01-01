@@ -58,8 +58,7 @@ import java.util.Map;
  *       {@value #CRYPTO_JWK_REPOSITORY_BEAN_NAME} so multiple domain keystores
  *       (such as OAuth2's {@code oauth2JwkManageService} /
  *       {@code oauth2JwkRepository}) never cross-wire. When
- *       {@code euler-security-kms} is on the classpath and
- *       {@code euler.security.kms.master-keys} is configured (or a custom
+ *       {@code euler.security.jwk.vault.master-keys} is configured (or a custom
  *       {@code JwkProtector} bean is supplied) alongside {@code JdbcOperations},
  *       automatically wires {@code JdbcJwkManageService} targeting
  *       {@code crypto_key}. Whenever a {@value #CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME}
@@ -79,15 +78,15 @@ import java.util.Map;
  *   <li><b>Web administration</b>: configured independently in the Servlet web
  *       layer by {@code EulerSecurityCryptoWebAutoConfiguration}
  *       ({@code euler.security.web.endpoint.crypto}) and
- *       {@code EulerSecurityKmsWebAutoConfiguration}
- *       ({@code euler.security.web.endpoint.kms}).</li>
+ *       {@code EulerSecurityJwkWebAutoConfiguration}
+ *       ({@code euler.security.web.endpoint.jwk}).</li>
  * </ul>
  */
 @AutoConfiguration(
         afterName = {
                 "org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration",
                 "org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration",
-                "org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsAutoConfiguration"
+                "org.eulerframework.boot.autoconfigure.support.security.jwk.vault.EulerSecurityJwkVaultAutoConfiguration"
         }
 )
 @ConditionalOnClass({TextEncryptor.class, DelegatingTextEncryptor.class})

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.eulerframework.boot.autoconfigure.support.security.kms;
+package org.eulerframework.boot.autoconfigure.support.security.jwk;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -21,48 +21,48 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Configuration properties for the {@code euler-security-kms} administrative
- * REST endpoint suite under prefix {@code euler.security.web.endpoint.kms}.
+ * Configuration properties for the JWK administrative REST endpoint under
+ * prefix {@code euler.security.web.endpoint.jwk}.
  *
- * <p>Governs the KMS administration namespace (for example
- * {@code <base-path>/keys}, defaulting to {@code /kms/keys}) and
- * applies a unified authority policy across {@code basePath} and
- * {@code basePath/**}, completely independent of
- * {@code euler.security.web.endpoint.crypto}.
+ * <p>Governs the RESTful JWK collection endpoint mounted at {@code <base-path>}
+ * (default {@code /jwks}, exposing {@code GET/POST <base-path>} and
+ * {@code GET/PUT/PATCH/DELETE <base-path>/{kid}}) and applies a unified
+ * authority policy across {@code basePath} and {@code basePath/**}, completely
+ * independent of {@code euler.security.web.endpoint.crypto} and of how keys
+ * are protected at rest ({@code euler.security.jwk.vault}).
  *
  * <pre>{@code
  * euler:
  *   security:
  *     web:
  *       endpoint:
- *         kms:
+ *         jwk:
  *           enabled: false
- *           base-path: /kms
+ *           base-path: /jwks
  *           authorities:
  *             - root
  *             - admin
  * }</pre>
  */
-@ConfigurationProperties(prefix = EulerSecurityKmsEndpointProperties.PREFIX)
-public class EulerSecurityKmsEndpointProperties {
+@ConfigurationProperties(prefix = EulerSecurityJwkEndpointProperties.PREFIX)
+public class EulerSecurityJwkEndpointProperties {
 
-    public static final String PREFIX = "euler.security.web.endpoint.kms";
+    public static final String PREFIX = "euler.security.web.endpoint.jwk";
 
-    public static final String DEFAULT_BASE_PATH = "/kms";
+    public static final String DEFAULT_BASE_PATH = "/jwks";
 
     public static final List<String> DEFAULT_AUTHORITIES = List.of("root", "admin");
 
     /**
-     * Whether to expose the KMS administrative REST endpoints (when the
-     * backing {@code JwkManageService} bean is present) and enforce URL-level
+     * Whether to expose the JWK administrative REST endpoint (when the backing
+     * {@code JwkManageService} bean is present) and enforce URL-level
      * authorization on {@link #basePath} and {@code basePath/**}.
      */
     private boolean enabled = false;
 
     /**
-     * Root request path of the KMS administration REST endpoint suite (must
-     * not end with {@code '/'}; sub-resources such as {@code /keys} are mounted
-     * beneath this prefix).
+     * Request path of the JWK collection REST endpoint (must not end with
+     * {@code '/'}; defaults to {@code /jwks}).
      */
     private String basePath = DEFAULT_BASE_PATH;
 

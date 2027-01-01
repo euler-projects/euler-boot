@@ -32,7 +32,7 @@ import java.util.Map;
  * <ul>
  *   <li>{@link #getCacheTtl() cache-ttl}: optional Guava cache TTL override
  *       for {@code ManagedJwkRepository}; inherits
- *       {@code euler.security.kms.cache-ttl} when unset.</li>
+ *       {@code euler.security.jwk.vault.cache-ttl} when unset.</li>
  *   <li>{@link #getSeedMode() seed-mode}: bootstrap seeding strategy applied
  *       when loading {@link #getKeys() keys} into a persistent backend
  *       ({@code insert-if-absent} by default, or {@code upsert}).</li>
@@ -58,7 +58,7 @@ public class EulerAuthorizationServerJwkProperties {
     /**
      * Optional Guava {@code expireAfterWrite} TTL override for the OAuth2
      * {@code ManagedJwkRepository}. When unset, inherits
-     * {@code euler.security.kms.cache-ttl} (default 5s).
+     * {@code euler.security.jwk.vault.cache-ttl} (default 5s).
      */
     private Duration cacheTtl;
 

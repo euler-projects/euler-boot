@@ -28,9 +28,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.MappingMatch;
 import org.eulerframework.boot.autoconfigure.support.security.EulerAuthorizeHttpRequestsCustomizer;
 import org.eulerframework.boot.autoconfigure.support.security.crypto.servlet.EulerSecurityCryptoWebAutoConfiguration;
-import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsAutoConfiguration;
-import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsEndpointProperties;
-import org.eulerframework.boot.autoconfigure.support.security.kms.servlet.EulerSecurityKmsWebAutoConfiguration;
+import org.eulerframework.boot.autoconfigure.support.security.jwk.EulerSecurityJwkEndpointProperties;
+import org.eulerframework.boot.autoconfigure.support.security.jwk.servlet.EulerSecurityJwkWebAutoConfiguration;
+import org.eulerframework.boot.autoconfigure.support.security.jwk.vault.EulerSecurityJwkVaultAutoConfiguration;
 import org.eulerframework.boot.autoconfigure.support.security.oauth2.server.EulerOAuth2AuthorizationServerJwkConfiguration;
 import org.eulerframework.boot.autoconfigure.support.setting.EulerSettingAutoConfiguration;
 import org.eulerframework.security.crypto.policy.DataEncryptionPolicySource;
@@ -46,8 +46,8 @@ import org.eulerframework.security.jwk.JwkRepository;
 import org.eulerframework.security.jwk.JwkStatus;
 import org.eulerframework.security.jwk.ManagedJwkRepository;
 import org.eulerframework.security.jwk.web.servlet.JwkManagementEndpoint;
-import org.eulerframework.security.kms.JdbcJwkManageService;
-import org.eulerframework.security.kms.JwkProtector;
+import org.eulerframework.security.jwk.vault.JdbcJwkManageService;
+import org.eulerframework.security.jwk.vault.JwkProtector;
 import org.eulerframework.setting.InMemorySettingStore;
 import org.eulerframework.setting.JdbcSettingStore;
 import org.eulerframework.setting.SettingService;
@@ -189,11 +189,11 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     }
 
     @Test
-    public void bootsCleanlyInMemoryWhenKmsModuleIsAbsentFromClasspath() throws ParseException {
-        ClassLoader withoutKms = new ClassLoader(getClass().getClassLoader()) {
+    public void bootsCleanlyInMemoryWhenJdbcAndSettingAreAbsentFromClasspath() throws ParseException {
+        ClassLoader withoutJdbc = new ClassLoader(getClass().getClassLoader()) {
             @Override
             protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                if (name.startsWith("org.eulerframework.security.kms.")) {
+                if (name.startsWith("org.springframework.jdbc.")) {
                     throw new ClassNotFoundException(name);
                 }
                 return super.loadClass(name, resolve);
@@ -201,16 +201,16 @@ public class EulerSecurityCryptoAutoConfigurationTests {
 
             @Override
             public java.net.URL getResource(String name) {
-                if (name.startsWith("org/eulerframework/security/kms/")) {
+                if (name.startsWith("org/springframework/jdbc/")) {
                     return null;
                 }
                 return super.getResource(name);
             }
         };
-        ClassLoader withoutKmsOrSetting = new ClassLoader(getClass().getClassLoader()) {
+        ClassLoader withoutJdbcOrSetting = new ClassLoader(getClass().getClassLoader()) {
             @Override
             protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                if (name.startsWith("org.eulerframework.security.kms.")
+                if (name.startsWith("org.springframework.jdbc.")
                         || name.startsWith("org.eulerframework.setting.")) {
                     throw new ClassNotFoundException(name);
                 }
@@ -219,7 +219,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
 
             @Override
             public java.net.URL getResource(String name) {
-                if (name.startsWith("org/eulerframework/security/kms/")
+                if (name.startsWith("org/springframework/jdbc/")
                         || name.startsWith("org/eulerframework/setting/")) {
                     return null;
                 }
@@ -228,7 +228,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         };
         try (AnnotationConfigWebApplicationContext ctx = new AnnotationConfigWebApplicationContext()) {
             ctx.setServletContext(stubServletContext());
-            ctx.setClassLoader(withoutKmsOrSetting);
+            ctx.setClassLoader(withoutJdbcOrSetting);
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "euler.security.crypto.jwk.keys.dev.kid", "crypto-only-k1",
                     "euler.security.crypto.jwk.keys.dev.alg", EncryptionMethod.A256GCM.getName(),
@@ -252,11 +252,11 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertEquals("pure-crypto-only", cipher.decrypt(ct));
         }
 
-        // Pure InMemoryJwkRepository + SettingStore (without euler-security-kms or SettingService bean)
+        // Pure InMemoryJwkRepository + SettingStore (without spring-jdbc or SettingService bean)
         // activates SettingStoreDataEncryptionPolicySource + DataEncryptionManagementEndpoint
         try (AnnotationConfigWebApplicationContext ctx = new AnnotationConfigWebApplicationContext()) {
             ctx.setServletContext(stubServletContext());
-            ctx.setClassLoader(withoutKms);
+            ctx.setClassLoader(withoutJdbc);
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "euler.security.crypto.jwk.keys.dev.kid", "inmem-policy-k1",
                     "euler.security.crypto.jwk.keys.dev.alg", EncryptionMethod.A256GCM.getName(),
@@ -278,7 +278,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertEquals("inmem-policy-k1", policySource.loadPolicy().kid());
             assertNotNull(ctx.getBean(DataEncryptionManagementEndpoint.class));
             assertNotNull(ctx.getBean("dataEncryptionManagementRouterFunction", RouterFunction.class));
-            assertFalse(ctx.containsBean("kmsKeyManagementEndpoint"));
+            assertFalse(ctx.containsBean("jwkManagementEndpoint"));
             TextEncryptor cipher = ctx.getBean(
                     EulerSecurityCryptoAutoConfiguration.CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME,
                     TextEncryptor.class);
@@ -287,11 +287,11 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertEquals("inmem-closed-loop", cipher.decrypt(ct));
         }
 
-        // Custom JwkManageService bean (custom KMS without euler-security-kms on classpath) bridges via ManagedJwkRepository,
+        // Custom JwkManageService bean (custom KMS without spring-jdbc on classpath) bridges via ManagedJwkRepository,
         // activates SettingStoreDataEncryptionPolicySource + DataEncryptionManagementEndpoint, while skipping KMS endpoint
         try (AnnotationConfigWebApplicationContext ctx = new AnnotationConfigWebApplicationContext()) {
             ctx.setServletContext(stubServletContext());
-            ctx.setClassLoader(withoutKms);
+            ctx.setClassLoader(withoutJdbc);
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
                     "euler.security.crypto.jwk.keys.dev.kid", "custom-kms-k1",
                     "euler.security.crypto.jwk.keys.dev.alg", EncryptionMethod.A256GCM.getName(),
@@ -310,7 +310,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertTrue(ctx.getBean(DataEncryptionPolicySource.class) instanceof SettingStoreDataEncryptionPolicySource);
             assertNotNull(ctx.getBean(DataEncryptionManagementEndpoint.class));
             assertNotNull(ctx.getBean("dataEncryptionManagementRouterFunction", RouterFunction.class));
-            assertFalse(ctx.containsBean("kmsKeyManagementEndpoint"));
+            assertFalse(ctx.containsBean("jwkManagementEndpoint"));
             TextEncryptor cipher = ctx.getBean(
                     EulerSecurityCryptoAutoConfiguration.CRYPTO_TEXT_ENCRYPTOR_BEAN_NAME,
                     TextEncryptor.class);
@@ -340,15 +340,15 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     public void wiresMultiKekProtectorAndJdbcSettingBackedEncryptionManagementAutomaticallyWhenMasterKeysAndJdbcArePresent() throws ParseException {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.kms.master-keys.old.kid", "master-v1",
-                    "euler.security.kms.master-keys.old.properties.passphrase", "old-kek-secret",
-                    "euler.security.kms.master-keys.current.kid", "master-v2",
-                    "euler.security.kms.master-keys.current.primary", "true",
-                    "euler.security.kms.master-keys.current.properties.passphrase", "new-kek-secret"
+                    "euler.security.jwk.vault.master-keys.old.kid", "master-v1",
+                    "euler.security.jwk.vault.master-keys.old.properties.passphrase", "old-kek-secret",
+                    "euler.security.jwk.vault.master-keys.current.kid", "master-v2",
+                    "euler.security.jwk.vault.master-keys.current.primary", "true",
+                    "euler.security.jwk.vault.master-keys.current.properties.passphrase", "new-kek-secret"
             )));
             ctx.register(MockJdbcInfraConfig.class,
                     EulerSettingAutoConfiguration.class,
-                    EulerSecurityKmsAutoConfiguration.class,
+                    EulerSecurityJwkVaultAutoConfiguration.class,
                     EulerSecurityCryptoAutoConfiguration.class);
             ctx.refresh();
 
@@ -368,11 +368,11 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     public void wiresJwkProtectorWhenMasterKeysAreConfiguredEvenWithoutJdbcStorage() throws ParseException {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.kms.master-keys.current.kid", "master-standalone",
-                    "euler.security.kms.master-keys.current.primary", "true",
-                    "euler.security.kms.master-keys.current.properties.passphrase", "standalone-kek-secret"
+                    "euler.security.jwk.vault.master-keys.current.kid", "master-standalone",
+                    "euler.security.jwk.vault.master-keys.current.primary", "true",
+                    "euler.security.jwk.vault.master-keys.current.properties.passphrase", "standalone-kek-secret"
             )));
-            ctx.register(EulerSecurityKmsAutoConfiguration.class, EulerSecurityCryptoAutoConfiguration.class);
+            ctx.register(EulerSecurityJwkVaultAutoConfiguration.class, EulerSecurityCryptoAutoConfiguration.class);
             ctx.refresh();
 
             JwkProtector protector = ctx.getBean(JwkProtector.class);
@@ -490,13 +490,13 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     public void avoidsCircularDependencyWhenEntityManagerFactoryInstantiatesAttributeConverterEarly() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.kms.master-keys.current.kid", "master-v1",
-                    "euler.security.kms.master-keys.current.primary", "true",
-                    "euler.security.kms.master-keys.current.properties.passphrase", "kek-secret"
+                    "euler.security.jwk.vault.master-keys.current.kid", "master-v1",
+                    "euler.security.jwk.vault.master-keys.current.primary", "true",
+                    "euler.security.jwk.vault.master-keys.current.properties.passphrase", "kek-secret"
             )));
             ctx.register(JpaConverterCycleSimulationConfig.class,
                     EulerSettingAutoConfiguration.class,
-                    EulerSecurityKmsAutoConfiguration.class,
+                    EulerSecurityJwkVaultAutoConfiguration.class,
                     EulerSecurityCryptoAutoConfiguration.class);
             ctx.refresh();
 
@@ -510,57 +510,57 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     }
 
     @Test
-    public void exposesCryptoAndKmsEndpointsIndependentlyInJdbcWebApplication() {
+    public void exposesCryptoAndJwkEndpointsIndependentlyInJdbcWebApplication() {
         try (AnnotationConfigWebApplicationContext ctx = new AnnotationConfigWebApplicationContext()) {
             ctx.setServletContext(stubServletContext());
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.kms.master-keys.current.kid", "master-v1",
-                    "euler.security.kms.master-keys.current.primary", "true",
-                    "euler.security.kms.master-keys.current.properties.passphrase", "kek-secret",
+                    "euler.security.jwk.vault.master-keys.current.kid", "master-v1",
+                    "euler.security.jwk.vault.master-keys.current.primary", "true",
+                    "euler.security.jwk.vault.master-keys.current.properties.passphrase", "kek-secret",
                     "euler.security.web.endpoint.crypto.enabled", "true",
-                    "euler.security.web.endpoint.kms.enabled", "true"
+                    "euler.security.web.endpoint.jwk.enabled", "true"
             )));
             ctx.register(
                     MockJdbcInfraConfig.class,
                     TestWebSecurityConfig.class,
                     EulerSettingAutoConfiguration.class,
-                    EulerSecurityKmsAutoConfiguration.class,
+                    EulerSecurityJwkVaultAutoConfiguration.class,
                     EulerSecurityCryptoAutoConfiguration.class,
                     EulerSecurityCryptoWebAutoConfiguration.class,
-                    EulerSecurityKmsWebAutoConfiguration.class);
+                    EulerSecurityJwkWebAutoConfiguration.class);
             ctx.refresh();
 
             assertNotNull(ctx.getBean(DataEncryptionManagementEndpoint.class));
             assertNotNull(ctx.getBean("dataEncryptionManagementRouterFunction", RouterFunction.class));
-            assertNotNull(ctx.getBean("kmsKeyManagementEndpoint", JwkManagementEndpoint.class));
-            assertNotNull(ctx.getBean("kmsKeyManagementRouterFunction", RouterFunction.class));
+            assertNotNull(ctx.getBean("jwkManagementEndpoint", JwkManagementEndpoint.class));
+            assertNotNull(ctx.getBean("jwkManagementRouterFunction", RouterFunction.class));
             EulerSecurityCryptoEndpointProperties cryptoEndpointProps =
                     ctx.getBean(EulerSecurityCryptoEndpointProperties.class);
             assertEquals("/crypto", cryptoEndpointProps.getBasePath());
             assertEquals(List.of("root", "admin"), cryptoEndpointProps.getAuthorities());
-            EulerSecurityKmsEndpointProperties kmsEndpointProps =
-                    ctx.getBean(EulerSecurityKmsEndpointProperties.class);
-            assertEquals("/kms", kmsEndpointProps.getBasePath());
-            assertEquals(List.of("root", "admin"), kmsEndpointProps.getAuthorities());
+            EulerSecurityJwkEndpointProperties jwkEndpointProps =
+                    ctx.getBean(EulerSecurityJwkEndpointProperties.class);
+            assertEquals("/jwks", jwkEndpointProps.getBasePath());
+            assertEquals(List.of("root", "admin"), jwkEndpointProps.getAuthorities());
         }
 
-        // Enabling only crypto endpoint does NOT activate KMS key endpoint
+        // Enabling only crypto endpoint does NOT activate JWK endpoint
         try (AnnotationConfigWebApplicationContext ctx = new AnnotationConfigWebApplicationContext()) {
             ctx.setServletContext(stubServletContext());
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.kms.master-keys.current.kid", "master-v1",
-                    "euler.security.kms.master-keys.current.primary", "true",
-                    "euler.security.kms.master-keys.current.properties.passphrase", "kek-secret",
+                    "euler.security.jwk.vault.master-keys.current.kid", "master-v1",
+                    "euler.security.jwk.vault.master-keys.current.primary", "true",
+                    "euler.security.jwk.vault.master-keys.current.properties.passphrase", "kek-secret",
                     "euler.security.web.endpoint.crypto.enabled", "true"
             )));
             ctx.register(
                     MockJdbcInfraConfig.class,
                     TestWebSecurityConfig.class,
                     EulerSettingAutoConfiguration.class,
-                    EulerSecurityKmsAutoConfiguration.class,
+                    EulerSecurityJwkVaultAutoConfiguration.class,
                     EulerSecurityCryptoAutoConfiguration.class,
                     EulerSecurityCryptoWebAutoConfiguration.class,
-                    EulerSecurityKmsWebAutoConfiguration.class);
+                    EulerSecurityJwkWebAutoConfiguration.class);
             ctx.refresh();
 
             assertNotNull(ctx.getBean(DataEncryptionManagementEndpoint.class));
@@ -569,45 +569,45 @@ public class EulerSecurityCryptoAutoConfigurationTests {
     }
 
     @Test
-    public void allowsAdditionalJwkManagementEndpointBeansToCoexistWithKmsEndpoint() {
+    public void allowsAdditionalJwkManagementEndpointBeansToCoexistWithAutoConfiguredEndpoint() {
         try (AnnotationConfigWebApplicationContext ctx = new AnnotationConfigWebApplicationContext()) {
             ctx.setServletContext(stubServletContext());
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.kms.master-keys.current.kid", "master-v1",
-                    "euler.security.kms.master-keys.current.primary", "true",
-                    "euler.security.kms.master-keys.current.properties.passphrase", "kek-secret",
-                    "euler.security.web.endpoint.kms.enabled", "true"
+                    "euler.security.jwk.vault.master-keys.current.kid", "master-v1",
+                    "euler.security.jwk.vault.master-keys.current.primary", "true",
+                    "euler.security.jwk.vault.master-keys.current.properties.passphrase", "kek-secret",
+                    "euler.security.web.endpoint.jwk.enabled", "true"
             )));
             ctx.register(
                     MockJdbcInfraConfig.class,
                     AdditionalJwkEndpointConfig.class,
                     TestWebSecurityConfig.class,
                     EulerSettingAutoConfiguration.class,
-                    EulerSecurityKmsAutoConfiguration.class,
+                    EulerSecurityJwkVaultAutoConfiguration.class,
                     EulerSecurityCryptoAutoConfiguration.class,
-                    EulerSecurityKmsWebAutoConfiguration.class);
+                    EulerSecurityJwkWebAutoConfiguration.class);
             ctx.refresh();
 
             assertEquals(2, ctx.getBeansOfType(JwkManagementEndpoint.class).size());
-            assertNotNull(ctx.getBean("kmsKeyManagementEndpoint", JwkManagementEndpoint.class));
+            assertNotNull(ctx.getBean("jwkManagementEndpoint", JwkManagementEndpoint.class));
             assertNotNull(ctx.getBean("oauth2JwkManagementEndpoint", JwkManagementEndpoint.class));
-            assertNotNull(ctx.getBean("kmsKeyManagementRouterFunction", RouterFunction.class));
+            assertNotNull(ctx.getBean("jwkManagementRouterFunction", RouterFunction.class));
         }
     }
 
     @Test
-    public void enforcesDefaultRootAndAdminAuthoritiesIndependentlyAcrossCryptoAndKmsNamespaces() throws Exception {
+    public void enforcesDefaultRootAndAdminAuthoritiesIndependentlyAcrossCryptoAndJwkNamespaces() throws Exception {
         try (AnnotationConfigWebApplicationContext ctx = createWebContext(Map.of(
                 "euler.security.web.endpoint.crypto.enabled", "true",
-                "euler.security.web.endpoint.kms.enabled", "true"
+                "euler.security.web.endpoint.jwk.enabled", "true"
         ))) {
             AuthorizationFilter authzFilter = extractAuthorizationFilter(ctx.getBean(SecurityFilterChain.class));
 
-            // Anonymous -> denied across both /crypto/** and /kms/**
+            // Anonymous -> denied across both /crypto/** and /jwks/**
             assertAccessDenied(authzFilter, anonymousPrincipal(), "GET", "/crypto");
             assertAccessDenied(authzFilter, anonymousPrincipal(), "GET", "/crypto/encryption-policy");
-            assertAccessDenied(authzFilter, anonymousPrincipal(), "GET", "/kms");
-            assertAccessDenied(authzFilter, anonymousPrincipal(), "GET", "/kms/keys");
+            assertAccessDenied(authzFilter, anonymousPrincipal(), "GET", "/jwks");
+            assertAccessDenied(authzFilter, anonymousPrincipal(), "GET", "/jwks/k1");
 
             // Authenticated ordinary 'user' -> denied across both namespaces, allowed elsewhere
             Authentication regularUser = authenticatedPrincipal("user");
@@ -615,10 +615,10 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertAccessDenied(authzFilter, regularUser, "PUT", "/crypto/encryption-policy");
             assertAccessDenied(authzFilter, regularUser, "GET", "/crypto/encryption-algorithms");
             assertAccessDenied(authzFilter, regularUser, "GET", "/crypto/encryption-keys");
-            assertAccessDenied(authzFilter, regularUser, "GET", "/kms");
-            assertAccessDenied(authzFilter, regularUser, "GET", "/kms/keys");
-            assertAccessDenied(authzFilter, regularUser, "PATCH", "/kms/keys/k1");
-            assertAccessDenied(authzFilter, regularUser, "POST", "/kms/keys");
+            assertAccessDenied(authzFilter, regularUser, "GET", "/jwks");
+            assertAccessDenied(authzFilter, regularUser, "POST", "/jwks");
+            assertAccessDenied(authzFilter, regularUser, "GET", "/jwks/k1");
+            assertAccessDenied(authzFilter, regularUser, "PATCH", "/jwks/k1");
             assertAccessGranted(authzFilter, regularUser, "GET", "/profile");
 
             // 'admin' and 'root' -> granted across both namespaces
@@ -627,41 +627,42 @@ public class EulerSecurityCryptoAutoConfigurationTests {
             assertAccessGranted(authzFilter, adminUser, "PUT", "/crypto/encryption-policy");
             assertAccessGranted(authzFilter, adminUser, "GET", "/crypto/encryption-algorithms");
             assertAccessGranted(authzFilter, adminUser, "GET", "/crypto/encryption-keys");
-            assertAccessGranted(authzFilter, adminUser, "GET", "/kms");
-            assertAccessGranted(authzFilter, adminUser, "GET", "/kms/keys");
-            assertAccessGranted(authzFilter, adminUser, "PATCH", "/kms/keys/k1");
-            assertAccessGranted(authzFilter, adminUser, "POST", "/kms/keys");
+            assertAccessGranted(authzFilter, adminUser, "GET", "/jwks");
+            assertAccessGranted(authzFilter, adminUser, "POST", "/jwks");
+            assertAccessGranted(authzFilter, adminUser, "GET", "/jwks/k1");
+            assertAccessGranted(authzFilter, adminUser, "PATCH", "/jwks/k1");
 
             Authentication rootUser = authenticatedPrincipal("root");
             assertAccessGranted(authzFilter, rootUser, "PATCH", "/crypto/encryption-policy");
-            assertAccessGranted(authzFilter, rootUser, "DELETE", "/kms/keys/k1");
+            assertAccessGranted(authzFilter, rootUser, "DELETE", "/jwks/k1");
         }
     }
 
     @Test
-    public void supportsIndependentCustomBasePathsAndAuthoritiesForCryptoAndKmsWhileRejectingTrailingSlash() throws Exception {
+    public void supportsIndependentCustomBasePathsAndAuthoritiesForCryptoAndJwkWhileRejectingTrailingSlash() throws Exception {
         try (AnnotationConfigWebApplicationContext ctx = createWebContext(Map.of(
                 "euler.security.web.endpoint.crypto.enabled", "true",
                 "euler.security.web.endpoint.crypto.base-path", "internal/crypto",
                 "euler.security.web.endpoint.crypto.authorities[0]", "crypto_ops",
-                "euler.security.web.endpoint.kms.enabled", "true",
-                "euler.security.web.endpoint.kms.base-path", "internal/kms",
-                "euler.security.web.endpoint.kms.authorities[0]", "kms_ops"
+                "euler.security.web.endpoint.jwk.enabled", "true",
+                "euler.security.web.endpoint.jwk.base-path", "internal/jwks",
+                "euler.security.web.endpoint.jwk.authorities[0]", "jwk_ops"
         ))) {
             AuthorizationFilter authzFilter = extractAuthorizationFilter(ctx.getBean(SecurityFilterChain.class));
 
             Authentication adminUser = authenticatedPrincipal("admin");
             assertAccessDenied(authzFilter, adminUser, "PUT", "/internal/crypto/encryption-policy");
-            assertAccessDenied(authzFilter, adminUser, "GET", "/internal/kms/keys");
+            assertAccessDenied(authzFilter, adminUser, "GET", "/internal/jwks");
 
             Authentication cryptoOpsUser = authenticatedPrincipal("crypto_ops");
             assertAccessGranted(authzFilter, cryptoOpsUser, "PUT", "/internal/crypto/encryption-policy");
-            assertAccessDenied(authzFilter, cryptoOpsUser, "GET", "/internal/kms/keys");
+            assertAccessDenied(authzFilter, cryptoOpsUser, "GET", "/internal/jwks");
 
-            Authentication kmsOpsUser = authenticatedPrincipal("kms_ops");
-            assertAccessDenied(authzFilter, kmsOpsUser, "PUT", "/internal/crypto/encryption-policy");
-            assertAccessGranted(authzFilter, kmsOpsUser, "GET", "/internal/kms/keys");
-            assertAccessGranted(authzFilter, kmsOpsUser, "POST", "/internal/kms/keys");
+            Authentication jwkOpsUser = authenticatedPrincipal("jwk_ops");
+            assertAccessDenied(authzFilter, jwkOpsUser, "PUT", "/internal/crypto/encryption-policy");
+            assertAccessGranted(authzFilter, jwkOpsUser, "GET", "/internal/jwks");
+            assertAccessGranted(authzFilter, jwkOpsUser, "POST", "/internal/jwks");
+            assertAccessGranted(authzFilter, jwkOpsUser, "GET", "/internal/jwks/k1");
         }
 
         try {
@@ -678,10 +679,10 @@ public class EulerSecurityCryptoAutoConfigurationTests {
 
         try {
             createWebContext(Map.of(
-                    "euler.security.web.endpoint.kms.enabled", "true",
-                    "euler.security.web.endpoint.kms.base-path", "/internal/kms/"
+                    "euler.security.web.endpoint.jwk.enabled", "true",
+                    "euler.security.web.endpoint.jwk.base-path", "/internal/jwks/"
             )).close();
-            fail("Expected trailing slash in kms base-path to fail fast");
+            fail("Expected trailing slash in jwk base-path to fail fast");
         }
         catch (Exception expected) {
             assertTrue(expected.getMessage().contains("must not end with '/'")
@@ -696,7 +697,7 @@ public class EulerSecurityCryptoAutoConfigurationTests {
         ctx.register(TestWebSecurityConfig.class,
                 EulerSecurityCryptoAutoConfiguration.class,
                 EulerSecurityCryptoWebAutoConfiguration.class,
-                EulerSecurityKmsWebAutoConfiguration.class);
+                EulerSecurityJwkWebAutoConfiguration.class);
         ctx.refresh();
         return ctx;
     }

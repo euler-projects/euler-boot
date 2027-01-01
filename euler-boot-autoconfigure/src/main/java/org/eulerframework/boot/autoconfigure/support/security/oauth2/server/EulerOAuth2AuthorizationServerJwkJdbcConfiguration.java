@@ -16,8 +16,8 @@
 package org.eulerframework.boot.autoconfigure.support.security.oauth2.server;
 
 import org.eulerframework.security.jwk.JwkManageService;
-import org.eulerframework.security.kms.JdbcJwkManageService;
-import org.eulerframework.security.kms.JwkProtector;
+import org.eulerframework.security.jwk.vault.JdbcJwkManageService;
+import org.eulerframework.security.jwk.vault.JwkProtector;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -31,7 +31,7 @@ import org.springframework.jdbc.core.JdbcOperations;
  * (defaulting to the {@code oauth2_jwk} table, registered under bean name
  * {@value EulerOAuth2AuthorizationServerJwkConfiguration#OAUTH2_JWK_MANAGE_SERVICE_BEAN_NAME}
  * so it remains isolated from the {@code @Primary} {@code cryptoJwkManageService})
- * whenever {@code euler-security-kms} is on the classpath, both
+ * whenever {@code spring-jdbc} is on the classpath, both
  * {@link JdbcOperations} and {@link JwkProtector} beans exist, and the
  * application has not already supplied its own {@code oauth2JwkManageService}
  * or {@code oauth2JwkRepository} bean.

@@ -16,13 +16,13 @@
 package org.eulerframework.boot.autoconfigure.support.security.oauth2.server;
 
 import org.eulerframework.boot.autoconfigure.support.security.crypto.EulerSecurityCryptoAutoConfiguration;
-import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsAutoConfiguration;
+import org.eulerframework.boot.autoconfigure.support.security.jwk.vault.EulerSecurityJwkVaultAutoConfiguration;
 import org.eulerframework.security.jwk.InMemoryJwkRepository;
 import org.eulerframework.security.jwk.JwkManageService;
 import org.eulerframework.security.jwk.JwkRepository;
 import org.eulerframework.security.jwk.ManagedJwkRepository;
 import org.eulerframework.security.jwk.source.RepositoryJwkSource;
-import org.eulerframework.security.kms.JdbcJwkManageService;
+import org.eulerframework.security.jwk.vault.JdbcJwkManageService;
 import org.junit.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -48,7 +48,7 @@ public class EulerOAuth2AuthorizationServerJwkJdbcConfigurationTests {
     public void doesNotWireJwkManageServiceOrRepositoryJwkSourceWhenUnconfigured() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.register(RecordingJdbcConfig.class,
-                    EulerSecurityKmsAutoConfiguration.class,
+                    EulerSecurityJwkVaultAutoConfiguration.class,
                     EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class,
                     EulerOAuth2AuthorizationServerJwkConfiguration.class);
             ctx.refresh();
@@ -62,12 +62,12 @@ public class EulerOAuth2AuthorizationServerJwkJdbcConfigurationTests {
     public void wiresJdbcJwkManageServiceAndRepositoryJwkSourceWithoutCryptoAutoConfigOrLocalKeys() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.kms.master-keys.current.kid", "master-v1",
-                    "euler.security.kms.master-keys.current.primary", "true",
-                    "euler.security.kms.master-keys.current.properties.passphrase", "kek-secret"
+                    "euler.security.jwk.vault.master-keys.current.kid", "master-v1",
+                    "euler.security.jwk.vault.master-keys.current.primary", "true",
+                    "euler.security.jwk.vault.master-keys.current.properties.passphrase", "kek-secret"
             )));
             ctx.register(RecordingJdbcConfig.class,
-                    EulerSecurityKmsAutoConfiguration.class,
+                    EulerSecurityJwkVaultAutoConfiguration.class,
                     EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class,
                     EulerOAuth2AuthorizationServerJwkConfiguration.class);
             ctx.refresh();
@@ -109,12 +109,12 @@ public class EulerOAuth2AuthorizationServerJwkJdbcConfigurationTests {
     public void isolatesCryptoKeyAndOauth2JwkManageServicesInSameContext() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.kms.master-keys.current.kid", "master-v1",
-                    "euler.security.kms.master-keys.current.primary", "true",
-                    "euler.security.kms.master-keys.current.properties.passphrase", "kek-secret"
+                    "euler.security.jwk.vault.master-keys.current.kid", "master-v1",
+                    "euler.security.jwk.vault.master-keys.current.primary", "true",
+                    "euler.security.jwk.vault.master-keys.current.properties.passphrase", "kek-secret"
             )));
             ctx.register(RecordingJdbcConfig.class,
-                    EulerSecurityKmsAutoConfiguration.class,
+                    EulerSecurityJwkVaultAutoConfiguration.class,
                     EulerSecurityCryptoAutoConfiguration.class,
                     EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class,
                     EulerOAuth2AuthorizationServerJwkConfiguration.class);
@@ -147,14 +147,14 @@ public class EulerOAuth2AuthorizationServerJwkJdbcConfigurationTests {
     public void honorsCustomTableNameAndSeedModeOverrides() {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
             ctx.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", Map.of(
-                    "euler.security.kms.master-keys.current.kid", "master-v1",
-                    "euler.security.kms.master-keys.current.primary", "true",
-                    "euler.security.kms.master-keys.current.properties.passphrase", "kek-secret",
+                    "euler.security.jwk.vault.master-keys.current.kid", "master-v1",
+                    "euler.security.jwk.vault.master-keys.current.primary", "true",
+                    "euler.security.jwk.vault.master-keys.current.properties.passphrase", "kek-secret",
                     "euler.security.oauth2.authorizationserver.jwk.jdbc.table-name", "custom_oauth2_jwk",
                     "euler.security.oauth2.authorizationserver.jwk.seed-mode", "upsert"
             )));
             ctx.register(RecordingJdbcConfig.class,
-                    EulerSecurityKmsAutoConfiguration.class,
+                    EulerSecurityJwkVaultAutoConfiguration.class,
                     EulerOAuth2AuthorizationServerJwkJdbcConfiguration.class);
             ctx.refresh();
 

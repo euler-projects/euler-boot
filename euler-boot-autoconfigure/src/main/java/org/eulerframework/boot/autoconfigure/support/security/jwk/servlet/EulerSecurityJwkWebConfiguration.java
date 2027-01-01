@@ -13,10 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.eulerframework.boot.autoconfigure.support.security.kms.servlet;
+package org.eulerframework.boot.autoconfigure.support.security.jwk.servlet;
 
 import org.eulerframework.boot.autoconfigure.support.security.crypto.EulerSecurityCryptoAutoConfiguration;
-import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsEndpointProperties;
+import org.eulerframework.boot.autoconfigure.support.security.jwk.EulerSecurityJwkEndpointProperties;
 import org.eulerframework.security.jwk.JwkManageService;
 import org.eulerframework.security.jwk.web.servlet.JwkManagementEndpoint;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -32,45 +32,42 @@ import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
 
 /**
- * Servlet web auto-configuration for the {@code euler.security.web.endpoint.kms}
- * administrative REST endpoint suite.
+ * Servlet web auto-configuration for the
+ * {@code euler.security.web.endpoint.jwk} administrative REST endpoint.
  *
  * <p>Mounts a dedicated {@link JwkManagementEndpoint} (bean name
- * {@value #KMS_KEY_MANAGEMENT_ENDPOINT_BEAN_NAME}, keeping it isolated from
- * any additional {@link JwkManagementEndpoint} instances bound to other
- * keystores) as a functional WebMVC {@link RouterFunction} under
- * {@code <base-path>/keys} (default {@code /kms/keys}) whenever the
+ * {@value #JWK_MANAGEMENT_ENDPOINT_BEAN_NAME}, keeping it isolated from any
+ * additional {@link JwkManagementEndpoint} instances bound to other keystores)
+ * as a functional WebMVC {@link RouterFunction} directly at
+ * {@code <base-path>} (default {@code /jwks}) whenever the
  * {@code cryptoJwkManageService} bean is present.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass({DispatcherServlet.class, RouterFunction.class, JwkManagementEndpoint.class})
-@ConditionalOnProperty(prefix = EulerSecurityKmsEndpointProperties.PREFIX, name = "enabled", havingValue = "true")
-class EulerSecurityKmsWebConfiguration {
+@ConditionalOnProperty(prefix = EulerSecurityJwkEndpointProperties.PREFIX, name = "enabled", havingValue = "true")
+class EulerSecurityJwkWebConfiguration {
 
-    static final String KMS_KEY_MANAGEMENT_ENDPOINT_BEAN_NAME = "kmsKeyManagementEndpoint";
-    static final String KMS_KEY_ROUTER_FUNCTION_BEAN_NAME = "kmsKeyManagementRouterFunction";
+    static final String JWK_MANAGEMENT_ENDPOINT_BEAN_NAME = "jwkManagementEndpoint";
+    static final String JWK_MANAGEMENT_ROUTER_FUNCTION_BEAN_NAME = "jwkManagementRouterFunction";
 
-    @Bean(name = KMS_KEY_MANAGEMENT_ENDPOINT_BEAN_NAME)
+    @Bean(name = JWK_MANAGEMENT_ENDPOINT_BEAN_NAME)
     @ConditionalOnBean(name = EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
-    @ConditionalOnMissingBean(name = KMS_KEY_MANAGEMENT_ENDPOINT_BEAN_NAME)
-    JwkManagementEndpoint kmsKeyManagementEndpoint(
+    @ConditionalOnMissingBean(name = JWK_MANAGEMENT_ENDPOINT_BEAN_NAME)
+    JwkManagementEndpoint jwkManagementEndpoint(
             @Qualifier(EulerSecurityCryptoAutoConfiguration.CRYPTO_JWK_MANAGE_SERVICE_BEAN_NAME)
             JwkManageService jwkManageService) {
         return new JwkManagementEndpoint(jwkManageService);
     }
 
-    @Bean(name = KMS_KEY_ROUTER_FUNCTION_BEAN_NAME)
-    @ConditionalOnBean(name = KMS_KEY_MANAGEMENT_ENDPOINT_BEAN_NAME)
-    @ConditionalOnMissingBean(name = KMS_KEY_ROUTER_FUNCTION_BEAN_NAME)
-    RouterFunction<ServerResponse> kmsKeyManagementRouterFunction(
-            @Qualifier(KMS_KEY_MANAGEMENT_ENDPOINT_BEAN_NAME) JwkManagementEndpoint endpoint,
-            EulerSecurityKmsEndpointProperties endpointProperties) {
-        String normalizedBasePath = EulerSecurityKmsSecurityConfiguration.normalizeBasePath(
+    @Bean(name = JWK_MANAGEMENT_ROUTER_FUNCTION_BEAN_NAME)
+    @ConditionalOnBean(name = JWK_MANAGEMENT_ENDPOINT_BEAN_NAME)
+    @ConditionalOnMissingBean(name = JWK_MANAGEMENT_ROUTER_FUNCTION_BEAN_NAME)
+    RouterFunction<ServerResponse> jwkManagementRouterFunction(
+            @Qualifier(JWK_MANAGEMENT_ENDPOINT_BEAN_NAME) JwkManagementEndpoint endpoint,
+            EulerSecurityJwkEndpointProperties endpointProperties) {
+        String normalizedBasePath = EulerSecurityJwkSecurityConfiguration.normalizeBasePath(
                 endpointProperties.getBasePath());
-        String mountPath = "/".equals(normalizedBasePath)
-                ? "/keys"
-                : normalizedBasePath + "/keys";
-        return endpoint.routerFunction(mountPath);
+        return endpoint.routerFunction(normalizedBasePath);
     }
 }

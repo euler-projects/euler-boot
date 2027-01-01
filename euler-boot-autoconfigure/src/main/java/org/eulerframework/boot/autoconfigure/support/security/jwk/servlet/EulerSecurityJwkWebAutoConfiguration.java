@@ -13,9 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.eulerframework.boot.autoconfigure.support.security.kms.servlet;
+package org.eulerframework.boot.autoconfigure.support.security.jwk.servlet;
 
-import org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsEndpointProperties;
+import org.eulerframework.boot.autoconfigure.support.security.jwk.EulerSecurityJwkEndpointProperties;
 import org.eulerframework.security.jwk.web.servlet.JwkManagementEndpoint;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -24,10 +24,10 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Import;
 
 /**
- * Web auto-configuration for the {@code euler-security-kms} administrative
- * REST endpoints under {@code euler.security.web.endpoint.kms}.
+ * Web auto-configuration for the JWK administrative REST endpoint under
+ * {@code euler.security.web.endpoint.jwk}.
  *
- * <p>Ordered strictly after {@code EulerSecurityKmsAutoConfiguration} and
+ * <p>Ordered strictly after {@code EulerSecurityJwkVaultAutoConfiguration} and
  * {@code EulerSecurityCryptoAutoConfiguration} so backing
  * {@code JwkManageService} beans are already registered before web endpoint
  * conditions are evaluated, and strictly before
@@ -36,7 +36,7 @@ import org.springframework.context.annotation.Import;
  */
 @AutoConfiguration(
         afterName = {
-                "org.eulerframework.boot.autoconfigure.support.security.kms.EulerSecurityKmsAutoConfiguration",
+                "org.eulerframework.boot.autoconfigure.support.security.jwk.vault.EulerSecurityJwkVaultAutoConfiguration",
                 "org.eulerframework.boot.autoconfigure.support.security.crypto.EulerSecurityCryptoAutoConfiguration"
         },
         beforeName = {
@@ -45,10 +45,10 @@ import org.springframework.context.annotation.Import;
 )
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass(JwkManagementEndpoint.class)
-@EnableConfigurationProperties(EulerSecurityKmsEndpointProperties.class)
+@EnableConfigurationProperties(EulerSecurityJwkEndpointProperties.class)
 @Import({
-        EulerSecurityKmsWebConfiguration.class,
-        EulerSecurityKmsSecurityConfiguration.class
+        EulerSecurityJwkWebConfiguration.class,
+        EulerSecurityJwkSecurityConfiguration.class
 })
-public class EulerSecurityKmsWebAutoConfiguration {
+public class EulerSecurityJwkWebAutoConfiguration {
 }

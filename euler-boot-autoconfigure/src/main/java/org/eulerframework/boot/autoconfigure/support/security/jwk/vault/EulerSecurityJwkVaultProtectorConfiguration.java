@@ -13,14 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.eulerframework.boot.autoconfigure.support.security.kms;
+package org.eulerframework.boot.autoconfigure.support.security.jwk.vault;
 
 import org.eulerframework.security.crypto.keygen.KeyMaterialLoader;
 import org.eulerframework.security.jwk.InMemoryJwkRepository;
 import org.eulerframework.security.jwk.JwkEntry;
 import org.eulerframework.security.jwk.JwkStatus;
-import org.eulerframework.security.kms.JweJwkProtector;
-import org.eulerframework.security.kms.JwkProtector;
+import org.eulerframework.security.jwk.vault.JweJwkProtector;
+import org.eulerframework.security.jwk.vault.JwkProtector;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -35,30 +35,30 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Wires {@link JwkProtector} whenever {@code euler.security.kms.master-keys}
+ * Wires {@link JwkProtector} whenever {@code euler.security.jwk.vault.master-keys}
  * is configured, providing shared KEK envelope protection for all local
- * persistent keystores (such as {@code crypto_key} and {@code oauth2_jwk}).
+ * persistent JWK vaults (such as {@code crypto_key} and {@code oauth2_jwk}).
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnClass(JweJwkProtector.class)
 @Conditional(OnMasterKeysConfiguredCondition.class)
-class EulerSecurityKmsProtectorConfiguration {
+class EulerSecurityJwkVaultProtectorConfiguration {
 
     private record ParsedMasterKeys(List<JwkEntry> entries, String wrappingMasterKid) {
     }
 
     @Bean
     @ConditionalOnMissingBean(JwkProtector.class)
-    JwkProtector kmsJwkProtector(EulerSecurityKmsProperties properties, ResourceLoader resourceLoader) {
+    JwkProtector jwkVaultProtector(EulerSecurityJwkVaultProperties properties, ResourceLoader resourceLoader) {
         ParsedMasterKeys parsed = parseConfiguredMasterKeyEntries(properties.getMasterKeys(), resourceLoader);
         return new JweJwkProtector(new InMemoryJwkRepository(parsed.entries()), parsed.wrappingMasterKid());
     }
 
     private static ParsedMasterKeys parseConfiguredMasterKeyEntries(
-            Map<String, EulerSecurityKmsProperties.MasterKeyDefinition> masterKeys,
+            Map<String, EulerSecurityJwkVaultProperties.MasterKeyDefinition> masterKeys,
             ResourceLoader resourceLoader) {
         if (masterKeys.isEmpty()) {
-            throw new IllegalStateException(EulerSecurityKmsProperties.PREFIX
+            throw new IllegalStateException(EulerSecurityJwkVaultProperties.PREFIX
                     + ".master-keys is required — configure at least one entry with 'primary: true'");
         }
         Map<String, String> logicalIdByKid = new LinkedHashMap<>();
@@ -66,28 +66,28 @@ class EulerSecurityKmsProtectorConfiguration {
         String primaryMasterKid = null;
         List<JwkEntry> entries = new ArrayList<>(masterKeys.size());
 
-        for (Map.Entry<String, EulerSecurityKmsProperties.MasterKeyDefinition> entry : masterKeys.entrySet()) {
+        for (Map.Entry<String, EulerSecurityJwkVaultProperties.MasterKeyDefinition> entry : masterKeys.entrySet()) {
             String logicalId = entry.getKey();
-            EulerSecurityKmsProperties.MasterKeyDefinition def = entry.getValue();
+            EulerSecurityJwkVaultProperties.MasterKeyDefinition def = entry.getValue();
             if (!StringUtils.hasText(def.getKid())) {
                 throw new IllegalStateException(
-                        EulerSecurityKmsProperties.PREFIX + ".master-keys." + logicalId + ".kid is required");
+                        EulerSecurityJwkVaultProperties.PREFIX + ".master-keys." + logicalId + ".kid is required");
             }
             if (def.getStatus() == null) {
                 throw new IllegalStateException(
-                        EulerSecurityKmsProperties.PREFIX + ".master-keys." + logicalId + ".status must not be null");
+                        EulerSecurityJwkVaultProperties.PREFIX + ".master-keys." + logicalId + ".status must not be null");
             }
             String previousLogicalId = logicalIdByKid.put(def.getKid(), logicalId);
             if (previousLogicalId != null) {
                 throw new IllegalStateException(
-                        EulerSecurityKmsProperties.PREFIX + ".master-keys: duplicate kid '" + def.getKid()
+                        EulerSecurityJwkVaultProperties.PREFIX + ".master-keys: duplicate kid '" + def.getKid()
                                 + "' across entries (" + previousLogicalId + ", " + logicalId
                                 + ") — master kid must be unique");
             }
             if (def.isPrimary()) {
                 if (def.getStatus() != JwkStatus.ACTIVE) {
                     throw new IllegalStateException(
-                            EulerSecurityKmsProperties.PREFIX + ".master-keys." + logicalId
+                            EulerSecurityJwkVaultProperties.PREFIX + ".master-keys." + logicalId
                                     + ": primary master key must have status ACTIVE, got " + def.getStatus());
                 }
                 primaryLogicalIds.add(logicalId);
@@ -107,11 +107,11 @@ class EulerSecurityKmsProtectorConfiguration {
         }
 
         if (primaryLogicalIds.isEmpty()) {
-            throw new IllegalStateException(EulerSecurityKmsProperties.PREFIX
+            throw new IllegalStateException(EulerSecurityJwkVaultProperties.PREFIX
                     + ".master-keys has no entry with 'primary: true' — exactly one is required");
         }
         if (primaryLogicalIds.size() > 1) {
-            throw new IllegalStateException(EulerSecurityKmsProperties.PREFIX
+            throw new IllegalStateException(EulerSecurityJwkVaultProperties.PREFIX
                     + ".master-keys has multiple entries with 'primary: true' ("
                     + String.join(", ", primaryLogicalIds) + ") — exactly one is allowed");
         }
